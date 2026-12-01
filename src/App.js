@@ -2768,6 +2768,85 @@ const ExcursionManager = ({ tour, onClose, onRefresh, showStatus }) => {
 };
 
 // ── Excursion Library (Manage Content) ───────────────────────────────────────
+const StatsPage = ({ tours, onClose }) => {
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data } = await supabase.from("excursion_stats").select("*");
+        setRows(data || []);
+      } catch (e) { console.error(e); }
+      setLoading(false);
+    })();
+  }, []);
+
+  const norm = (t) => (t || "").trim().toLowerCase().replace(/\s+/g, " ");
+  const tourById = {};
+  (tours || []).forEach(t => { tourById[t.id] = t; });
+
+  const groups = {};
+  rows.forEach(r => {
+    const key = norm(r.excursion_title);
+    if (!key) return;
+    if (!groups[key]) groups[key] = { title: r.excursion_title, entries: [], booked: 0, onTour: 0 };
+    const g = groups[key];
+    g.entries.push(r);
+    if (r.guests_booked != null) g.booked += r.guests_booked;
+    if (r.guests_on_tour != null) g.onTour += r.guests_on_tour;
+  });
+  const list = Object.values(groups).sort((a, b) => a.title.localeCompare(b.title));
+
+  const pct = (b, o) => (o > 0 ? Math.round((b / o) * 100) + "%" : "—");
+  const fmtDate = (d) => { if (!d) return "no date"; try { return new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); } catch (e) { return d; } };
+
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "#0d1520", zIndex: 1000, overflowY: "auto" }}>
+      <div style={{ maxWidth: 700, margin: "0 auto", padding: "24px 16px 60px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+          <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 22, color: "#f0e6d3" }}>Booking Statistics</div>
+          <button onClick={onClose} style={{ background: "none", border: "none", color: "#607080", fontSize: 26, cursor: "pointer" }}>×</button>
+        </div>
+        <div style={{ fontSize: 12, color: "#607080", marginBottom: 20, lineHeight: 1.5 }}>The figures you've entered, pooled by excursion. The same excursion must share the exact title across tours to combine — if one appears split in two below, the titles differ.</div>
+
+        {loading ? <div style={{ textAlign: "center", padding: 40, color: "#607080" }}>Loading…</div>
+          : list.length === 0 ? <div style={{ textAlign: "center", padding: 40, color: "#405060" }}>No stats entered yet. Add figures in a tour's Manage Excursions → Booking Stats.</div>
+          : list.map((g, gi) => {
+            const entries = [...g.entries].sort((a, b) => {
+              const da = (tourById[a.tour_id] && tourById[a.tour_id].start_date) || "";
+              const db = (tourById[b.tour_id] && tourById[b.tour_id].start_date) || "";
+              return db.localeCompare(da);
+            });
+            return (
+              <div key={gi} style={{ background: "#1a2332", borderRadius: 14, border: "1px solid #ffffff10", padding: "16px 18px", marginBottom: 14 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 10, gap: 10 }}>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: "#f0e6d3" }}>{g.title}</div>
+                  <div style={{ fontSize: 20, fontWeight: 700, color: "#c9a96e", flexShrink: 0 }}>{pct(g.booked, g.onTour)}</div>
+                </div>
+                <div style={{ fontSize: 11, color: "#8090a0", marginBottom: 12 }}>Overall — {g.booked} of {g.onTour} guests across {g.entries.length} tour{g.entries.length === 1 ? "" : "s"}</div>
+                {entries.map((r, ri) => {
+                  const t = tourById[r.tour_id];
+                  return (
+                    <div key={ri} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "7px 0", borderTop: "1px solid #ffffff08" }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 13, color: "#d0c4b0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t ? t.name : r.tour_id}{ri === 0 ? " · most recent" : ""}</div>
+                        <div style={{ fontSize: 11, color: "#607080" }}>{fmtDate(t && t.start_date)}</div>
+                      </div>
+                      <div style={{ fontSize: 12, color: "#8090a0", flexShrink: 0 }}>{r.guests_booked != null ? r.guests_booked : "—"} / {r.guests_on_tour != null ? r.guests_on_tour : "—"}</div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: "#c9a96e", width: 48, textAlign: "right", flexShrink: 0 }}>{pct(r.guests_booked, r.guests_on_tour)}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+
+        <button onClick={onClose} style={{ width: "100%", marginTop: 10, padding: "13px", background: "transparent", border: "1px solid #ffffff20", borderRadius: 12, color: "#8090a0", fontSize: 14, cursor: "pointer" }}>Close</button>
+      </div>
+    </div>
+  );
+};
+
 const ExcursionLibrary = ({ onClose, showStatus }) => {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -2907,6 +2986,7 @@ const GuideDashboard = ({ tours, onLogout, onRefresh, onViewTour }) => {
   const [showSeating, setShowSeating] = useState(false);
   const [showExcursions, setShowExcursions] = useState(false);
   const [showLibrary, setShowLibrary] = useState(false);
+  const [showStats, setShowStats] = useState(false);
   const [saving, setSaving] = useState(false);
   const [announcementDraft, setAnnouncementDraft] = useState("");
   const [announcementSaved, setAnnouncementSaved] = useState(false);
@@ -2991,6 +3071,7 @@ const GuideDashboard = ({ tours, onLogout, onRefresh, onViewTour }) => {
           <button onClick={() => setShowSettings(true)} style={{ padding: "13px", background: "#1a2332", border: "1px solid #c9a96e40", borderRadius: 12, color: "#c9a96e", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Notes & Contact ✏️</button>
           <button onClick={() => setShowSeating(true)} style={{ padding: "13px", background: "#1a2332", border: "1px solid #c9a96e40", borderRadius: 12, color: "#c9a96e", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Seating Plan 🚌</button>
           <button onClick={() => setShowExcursions(true)} style={{ padding: "13px", background: "#1a2332", border: "1px solid #c9a96e40", borderRadius: 12, color: "#c9a96e", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Excursions 🎭</button>
+          <button onClick={() => setShowStats(true)} style={{ padding: "13px", background: "#1a2332", border: "1px solid #c9a96e40", borderRadius: 12, color: "#c9a96e", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Stats 📊</button>
         </div>
         {/* Day override */}
         <div style={{ background: "#1a2332", borderRadius: 14, padding: "14px 18px", marginBottom: 16, border: "1px solid #ffffff10" }}>
@@ -3098,6 +3179,7 @@ const GuideDashboard = ({ tours, onLogout, onRefresh, onViewTour }) => {
       {showSeating && <SeatingEditor tour={tour} onSave={saveSeating} onClose={() => setShowSeating(false)} saving={saving} />}
       {showExcursions && <ExcursionManager tour={tour} onClose={() => setShowExcursions(false)} onRefresh={onRefresh} showStatus={showStatus} />}
       {showLibrary && <ExcursionLibrary onClose={() => setShowLibrary(false)} showStatus={showStatus} />}
+      {showStats && <StatsPage tours={tours} onClose={() => setShowStats(false)} />}
       {showDuplicate && tour && <DuplicateTourModal tour={tour} onSave={handleDuplicate} onClose={() => setShowDuplicate(false)} saving={saving} />}
     </div>
   );

@@ -1388,20 +1388,29 @@ const BADGE_RATING_MIN = 4.4;
 const BADGE_OVERALL_MIN = 70;
 const BADGE_ITIN_MIN = 75;
 const BADGE_LAST_MIN = 75;
+const BADGE_UPGRADE_MARGIN = 10; // jump to a narrower scope only if it beats the broadest by this many points
 
 function badgeNorm(t) { return (t || "").trim().toLowerCase().replace(/\s+/g, " "); }
 function badgeCanonical(title, aliasMap) {
   const a = aliasMap[badgeNorm(title)];
   return (a && a.trim()) ? a.trim() : (title || "").trim();
 }
+function reviewTier(n) {
+  if (n >= 1000) return "1,000+ reviews";
+  if (n >= 500) return "500+ reviews";
+  if (n >= 250) return "250+ reviews";
+  if (n >= 100) return "100+ reviews";
+  return null;
+}
 
 async function loadExcursionStatsAll() {
   try {
-    const [sr, ar, ir, tr] = await Promise.all([
+    const [sr, ar, ir, tr, rv] = await Promise.all([
       supabase.from("excursion_stats").select("*"),
       supabase.from("excursion_aliases").select("raw_key, canonical_name"),
       supabase.from("tour_itineraries").select("tour_id, itinerary_name"),
       supabase.from("tours").select("id, start_date"),
+      supabase.from("excursion_reviews").select("excursion_title, rating"),
     ]);
     const aliasMap = {};
     (ar.data || []).forEach(a => { if (a.raw_key) aliasMap[a.raw_key] = a.canonical_name || ""; });
@@ -1409,8 +1418,16 @@ async function loadExcursionStatsAll() {
     (ir.data || []).forEach(i => { if (i.tour_id) itinByTour[i.tour_id] = i.itinerary_name || ""; });
     const tourDate = {};
     (tr.data || []).forEach(t => { tourDate[t.id] = t.start_date || ""; });
-    return { rows: sr.data || [], aliasMap, itinByTour, tourDate };
-  } catch (e) { console.error(e); return { rows: [], aliasMap: {}, itinByTour: {}, tourDate: {} }; }
+    const reviewAgg = {};
+    (rv.data || []).forEach(r => {
+      if (r.rating == null) return;
+      const k = badgeCanonical(r.excursion_title, aliasMap).toLowerCase();
+      if (!reviewAgg[k]) reviewAgg[k] = { sum: 0, count: 0 };
+      reviewAgg[k].sum += Number(r.rating);
+      reviewAgg[k].count += 1;
+    });
+    return { rows: sr.data || [], aliasMap, itinByTour, tourDate, reviewAgg };
+  } catch (e) { console.error(e); return { rows: [], aliasMap: {}, itinByTour: {}, tourDate: {}, reviewAgg: {} }; }
 }
 
 function getExcursionBadge(title, tour, data) {
@@ -1418,15 +1435,24 @@ function getExcursionBadge(title, tour, data) {
   const aliasMap = data.aliasMap || {};
   const itinByTour = data.itinByTour || {};
   const tourDate = data.tourDate || {};
+  const reviewAgg = data.reviewAgg || {};
   const ck = badgeCanonical(title, aliasMap).toLowerCase();
   const mine = data.rows.filter(r => badgeCanonical(r.excursion_title, aliasMap).toLowerCase() === ck);
   if (!mine.length) return null;
 
-  // 1) Rating (mean of entered average ratings)
-  const rated = mine.filter(r => r.avg_rating != null && Number(r.avg_rating) > 0);
-  if (rated.length) {
-    const mean = rated.reduce((a, r) => a + Number(r.avg_rating), 0) / rated.length;
-    if (mean >= BADGE_RATING_MIN) return "★ " + mean.toFixed(1);
+  // 1) Rating — live guest reviews if we have them, otherwise the guide-entered seed.
+  const guest = reviewAgg[ck];
+  let ratingMean = null, reviewCount = 0;
+  if (guest && guest.count > 0) {
+    ratingMean = guest.sum / guest.count;
+    reviewCount = guest.count;
+  } else {
+    const rated = mine.filter(r => r.avg_rating != null && Number(r.avg_rating) > 0);
+    if (rated.length) ratingMean = rated.reduce((a, r) => a + Number(r.avg_rating), 0) / rated.length;
+  }
+  if (ratingMean != null && ratingMean >= BADGE_RATING_MIN) {
+    const tier = reviewTier(reviewCount);
+    return "★ " + ratingMean.toFixed(1) + " · " + (tier || "rated by past guests");
   }
 
   const pctOf = (list) => {
@@ -1435,9 +1461,12 @@ function getExcursionBadge(title, tour, data) {
     return o > 0 ? Math.round((b / o) * 100) : null;
   };
 
+  // Percentage candidates (each must clear its own floor). rank 0 = broadest/most credible.
+  const candidates = [];
+
   // 2) Overall across all tours
   const overall = pctOf(mine);
-  if (overall != null && overall >= BADGE_OVERALL_MIN) return overall + "% of guests book this across all our tours";
+  if (overall != null && overall >= BADGE_OVERALL_MIN) candidates.push({ pct: overall, rank: 0, text: overall + "% of guests book this across all our tours" });
 
   // 3) This itinerary
   const myItin = ((itinByTour[tour.id] && itinByTour[tour.id].trim()) ? itinByTour[tour.id].trim() : (tour.name || "")).toLowerCase();
@@ -1446,17 +1475,24 @@ function getExcursionBadge(title, tour, data) {
     return ri === myItin;
   });
   const itin = pctOf(itinRows);
-  if (itin != null && itin >= BADGE_ITIN_MIN) return itin + "% book this on this itinerary";
+  if (itin != null && itin >= BADGE_ITIN_MIN) candidates.push({ pct: itin, rank: 1, text: itin + "% book this on this itinerary" });
 
   // 4) Most recent departure
   const withTour = mine.filter(r => r.guests_on_tour != null && r.guests_on_tour > 0 && r.guests_booked != null);
   if (withTour.length) {
     withTour.sort((a, b) => (tourDate[b.tour_id] || "").localeCompare(tourDate[a.tour_id] || ""));
     const last = withTour[0];
-    const p = Math.round((last.guests_booked / last.guests_on_tour) * 100);
-    if (p >= BADGE_LAST_MIN) return p + "% booked this on the most recent departure";
+    const lastPct = Math.round((last.guests_booked / last.guests_on_tour) * 100);
+    if (lastPct >= BADGE_LAST_MIN) candidates.push({ pct: lastPct, rank: 2, text: lastPct + "% booked this on the most recent departure" });
   }
-  return null;
+
+  if (!candidates.length) return null;
+  // Default to the broadest/most credible scope...
+  const base = candidates.slice().sort((a, b) => a.rank - b.rank)[0];
+  // ...but jump to the highest figure if it beats the base by more than the margin.
+  const top = candidates.slice().sort((a, b) => (b.pct - a.pct) || (a.rank - b.rank))[0];
+  const chosen = (top.pct - base.pct >= BADGE_UPGRADE_MARGIN) ? top : base;
+  return chosen.text;
 }
 
 const ExcursionsPage = ({ tour, guestName }) => {

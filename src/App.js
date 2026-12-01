@@ -1384,33 +1384,78 @@ const ExcursionDayInline = ({ tour, dayLocation, guestName, dayIdx }) => {
 // ── Excursion Day Banner ─────────────────────────────────────────────────────
 // ── Guest Excursions Page ─────────────────────────────────────────────────────
 // Social-proof badge thresholds — tweak after seeing real data
-const BADGE_PCT_MIN = 50;
-const BADGE_COUNT_MIN = 15;
-const BADGE_RATING_MIN = 4.2;
+const BADGE_RATING_MIN = 4.4;
+const BADGE_OVERALL_MIN = 70;
+const BADGE_ITIN_MIN = 75;
+const BADGE_LAST_MIN = 75;
 
-async function loadExcursionStatsAll() {
-  const { data, error } = await supabase.from("excursion_stats").select("excursion_title, guests_on_tour, guests_booked");
-  if (error) { console.error(error); return {}; }
-  const map = {};
-  (data || []).forEach(r => {
-    const key = (r.excursion_title || "").trim().toLowerCase();
-    if (!key) return;
-    if (!map[key]) map[key] = { booked: 0, onTour: 0 };
-    if (r.guests_booked != null) map[key].booked += r.guests_booked;
-    if (r.guests_on_tour != null) map[key].onTour += r.guests_on_tour;
-  });
-  return map;
+function badgeNorm(t) { return (t || "").trim().toLowerCase().replace(/\s+/g, " "); }
+function badgeCanonical(title, aliasMap) {
+  const a = aliasMap[badgeNorm(title)];
+  return (a && a.trim()) ? a.trim() : (title || "").trim();
 }
 
-function getExcursionBadge(title, statsByTitle) {
-  const key = (title || "").trim().toLowerCase();
-  const s = statsByTitle[key];
-  if (!s) return null;
-  if (s.onTour > 0) {
-    const pct = Math.round((s.booked / s.onTour) * 100);
-    if (pct >= BADGE_PCT_MIN) return "🔥 " + pct + "% of guests book this";
+async function loadExcursionStatsAll() {
+  try {
+    const [sr, ar, ir, tr] = await Promise.all([
+      supabase.from("excursion_stats").select("*"),
+      supabase.from("excursion_aliases").select("raw_key, canonical_name"),
+      supabase.from("tour_itineraries").select("tour_id, itinerary_name"),
+      supabase.from("tours").select("id, start_date"),
+    ]);
+    const aliasMap = {};
+    (ar.data || []).forEach(a => { if (a.raw_key) aliasMap[a.raw_key] = a.canonical_name || ""; });
+    const itinByTour = {};
+    (ir.data || []).forEach(i => { if (i.tour_id) itinByTour[i.tour_id] = i.itinerary_name || ""; });
+    const tourDate = {};
+    (tr.data || []).forEach(t => { tourDate[t.id] = t.start_date || ""; });
+    return { rows: sr.data || [], aliasMap, itinByTour, tourDate };
+  } catch (e) { console.error(e); return { rows: [], aliasMap: {}, itinByTour: {}, tourDate: {} }; }
+}
+
+function getExcursionBadge(title, tour, data) {
+  if (!data || !data.rows || !data.rows.length) return null;
+  const aliasMap = data.aliasMap || {};
+  const itinByTour = data.itinByTour || {};
+  const tourDate = data.tourDate || {};
+  const ck = badgeCanonical(title, aliasMap).toLowerCase();
+  const mine = data.rows.filter(r => badgeCanonical(r.excursion_title, aliasMap).toLowerCase() === ck);
+  if (!mine.length) return null;
+
+  // 1) Rating (mean of entered average ratings)
+  const rated = mine.filter(r => r.avg_rating != null && Number(r.avg_rating) > 0);
+  if (rated.length) {
+    const mean = rated.reduce((a, r) => a + Number(r.avg_rating), 0) / rated.length;
+    if (mean >= BADGE_RATING_MIN) return "★ " + mean.toFixed(1);
   }
-  if (s.booked >= BADGE_COUNT_MIN) return "👥 " + s.booked + " guests have booked this";
+
+  const pctOf = (list) => {
+    let b = 0, o = 0;
+    list.forEach(r => { if (r.guests_booked != null) b += r.guests_booked; if (r.guests_on_tour != null) o += r.guests_on_tour; });
+    return o > 0 ? Math.round((b / o) * 100) : null;
+  };
+
+  // 2) Overall across all tours
+  const overall = pctOf(mine);
+  if (overall != null && overall >= BADGE_OVERALL_MIN) return overall + "% of guests book this across all our tours";
+
+  // 3) This itinerary
+  const myItin = ((itinByTour[tour.id] && itinByTour[tour.id].trim()) ? itinByTour[tour.id].trim() : (tour.name || "")).toLowerCase();
+  const itinRows = mine.filter(r => {
+    const ri = ((itinByTour[r.tour_id] && itinByTour[r.tour_id].trim()) ? itinByTour[r.tour_id].trim() : (r.tour_id === tour.id ? (tour.name || "") : r.tour_id)).toLowerCase();
+    return ri === myItin;
+  });
+  const itin = pctOf(itinRows);
+  if (itin != null && itin >= BADGE_ITIN_MIN) return itin + "% book this on this itinerary";
+
+  // 4) Most recent departure
+  const withTour = mine.filter(r => r.guests_on_tour != null && r.guests_on_tour > 0 && r.guests_booked != null);
+  if (withTour.length) {
+    withTour.sort((a, b) => (tourDate[b.tour_id] || "").localeCompare(tourDate[a.tour_id] || ""));
+    const last = withTour[0];
+    const p = Math.round((last.guests_booked / last.guests_on_tour) * 100);
+    if (p >= BADGE_LAST_MIN) return p + "% booked this on the most recent departure";
+  }
   return null;
 }
 
@@ -1508,7 +1553,7 @@ const ExcursionsPage = ({ tour, guestName }) => {
                   <div style={{ fontSize: 10, color: "#506070" }}>per person</div>
                 </div>
               </div>
-              {(() => { const b = getExcursionBadge(exc.title, statsByTitle); return b ? <div style={{ display: "inline-block", background: "#c9a96e20", border: "1px solid #c9a96e50", borderRadius: 20, padding: "4px 12px", color: "#c9a96e", fontSize: 12, fontWeight: 600, marginBottom: 10 }}>{b}</div> : null; })()}
+              {(() => { const b = getExcursionBadge(exc.title, tour, statsByTitle); return b ? <div style={{ display: "inline-block", background: "#c9a96e20", border: "1px solid #c9a96e50", borderRadius: 20, padding: "4px 12px", color: "#c9a96e", fontSize: 12, fontWeight: 600, marginBottom: 10 }}>{b}</div> : null; })()}
               {exc.description && <div style={{ fontSize: 13, color: "#8090a0", lineHeight: 1.6, marginBottom: 12 }}>{exc.description}</div>}
               {exc.deadline && <div style={{ fontSize: 11, color: "#506070", marginBottom: 12 }}>📅 Booking deadline: {exc.deadline}</div>}
 
@@ -2571,6 +2616,7 @@ async function saveExcursionStats(tourId, tourGuests, rows) {
     excursion_title: r.excursion_title || "",
     guests_on_tour: g,
     guests_booked: (r.guests_booked === "" || r.guests_booked == null) ? null : parseInt(r.guests_booked),
+    avg_rating: (r.avg_rating === "" || r.avg_rating == null) ? null : parseFloat(r.avg_rating),
     updated_at: new Date().toISOString(),
   }));
   const { error } = await supabase.from("excursion_stats").upsert(payload, { onConflict: "tour_id,excursion_id" });
@@ -2588,6 +2634,7 @@ const ExcursionManager = ({ tour, onClose, onRefresh, showStatus }) => {
   const [saving, setSaving] = useState(false);
   const [tourGuests, setTourGuests] = useState("");
   const [bookedByExc, setBookedByExc] = useState({});
+  const [ratingByExc, setRatingByExc] = useState({});
   const [statsSaving, setStatsSaving] = useState(false);
   useEffect(() => {
     (async () => {
@@ -2597,8 +2644,13 @@ const ExcursionManager = ({ tour, onClose, onRefresh, showStatus }) => {
           const wg = stats.find(s => s.guests_on_tour != null);
           if (wg) setTourGuests(String(wg.guests_on_tour));
           const map = {};
-          stats.forEach(s => { if (s.excursion_id != null && s.guests_booked != null) map[String(s.excursion_id)] = String(s.guests_booked); });
+          const rmap = {};
+          stats.forEach(s => {
+            if (s.excursion_id != null && s.guests_booked != null) map[String(s.excursion_id)] = String(s.guests_booked);
+            if (s.excursion_id != null && s.avg_rating != null) rmap[String(s.excursion_id)] = String(s.avg_rating);
+          });
           setBookedByExc(map);
+          setRatingByExc(rmap);
         }
       } catch (e) { console.error(e); }
     })();
@@ -2654,7 +2706,7 @@ const ExcursionManager = ({ tour, onClose, onRefresh, showStatus }) => {
   const handleSaveStats = async () => {
     setStatsSaving(true);
     try {
-      const rows = excursions.map(e => ({ excursion_id: e.id, excursion_title: e.title, guests_booked: bookedByExc[String(e.id)] }));
+      const rows = excursions.map(e => ({ excursion_id: e.id, excursion_title: e.title, guests_booked: bookedByExc[String(e.id)], avg_rating: ratingByExc[String(e.id)] }));
       await saveExcursionStats(tour.id, tourGuests, rows);
       showStatus("✓ Booking stats saved");
     } catch (e) { console.error(e); showStatus("❌ Failed to save stats"); }
@@ -2688,15 +2740,17 @@ const ExcursionManager = ({ tour, onClose, onRefresh, showStatus }) => {
         {(!loading && excursions.length > 0) && (
           <div style={{ background: "#0d1520", border: "1px solid #c9a96e30", borderRadius: 12, padding: "14px 16px", marginBottom: 12 }}>
             <div style={{ fontSize: 12, color: "#c9a96e", letterSpacing: 1, textTransform: "uppercase", fontWeight: 600, marginBottom: 4 }}>📊 Booking Stats</div>
-            <div style={{ fontSize: 11, color: "#607080", marginBottom: 12, lineHeight: 1.5 }}>Shows guests how popular each excursion is. Enter the real figures for this tour.</div>
+            <div style={{ fontSize: 11, color: "#607080", marginBottom: 12, lineHeight: 1.5 }}>Shows guests how popular each excursion is. Enter guests booked, and the average review rating out of 5 if you have it.</div>
             <label style={{ fontSize: 11, color: "#8090a0", display: "block", marginBottom: 4 }}>Guests on this tour</label>
             <input type="number" min={0} value={tourGuests} onChange={ev => setTourGuests(ev.target.value)} placeholder="e.g. 44"
               style={{ width: "100%", background: "#1a2332", border: "1px solid #ffffff20", borderRadius: 8, padding: "8px 10px", color: "#f0e6d3", fontSize: 14, outline: "none", marginBottom: 12, boxSizing: "border-box" }} />
             {excursions.map(ex => (
-              <div key={ex.id} style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+              <div key={ex.id} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
                 <div style={{ flex: 1, fontSize: 13, color: "#d0c4b0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{ex.title}</div>
                 <input type="number" min={0} value={bookedByExc[String(ex.id)] || ""} onChange={ev => setBookedByExc({ ...bookedByExc, [String(ex.id)]: ev.target.value })} placeholder="booked"
-                  style={{ width: 90, flexShrink: 0, background: "#1a2332", border: "1px solid #ffffff20", borderRadius: 8, padding: "7px 8px", color: "#c9a96e", fontSize: 13, outline: "none", textAlign: "center", boxSizing: "border-box" }} />
+                  style={{ width: 72, flexShrink: 0, background: "#1a2332", border: "1px solid #ffffff20", borderRadius: 8, padding: "7px 8px", color: "#c9a96e", fontSize: 13, outline: "none", textAlign: "center", boxSizing: "border-box" }} />
+                <input type="number" min={0} max={5} step={0.1} value={ratingByExc[String(ex.id)] || ""} onChange={ev => setRatingByExc({ ...ratingByExc, [String(ex.id)]: ev.target.value })} placeholder="★/5"
+                  style={{ width: 64, flexShrink: 0, background: "#1a2332", border: "1px solid #ffffff20", borderRadius: 8, padding: "7px 8px", color: "#c9a96e", fontSize: 13, outline: "none", textAlign: "center", boxSizing: "border-box" }} />
               </div>
             ))}
             <button onClick={handleSaveStats} disabled={statsSaving}

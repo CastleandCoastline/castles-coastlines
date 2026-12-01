@@ -2774,6 +2774,7 @@ const StatsPage = ({ tours, onClose }) => {
   const [loading, setLoading] = useState(true);
   const [nameEdits, setNameEdits] = useState({});
   const [saving, setSaving] = useState(false);
+  const [showNames, setShowNames] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -2825,6 +2826,22 @@ const StatsPage = ({ tours, onClose }) => {
   });
   const groups = Object.values(groupsMap).sort((a, b) => a.name.localeCompare(b.name));
 
+  const cols = groups.map(g => g.name);
+
+  const tourMap = {};
+  rows.forEach(r => {
+    const tid = r.tour_id;
+    if (!tourMap[tid]) tourMap[tid] = { tourId: tid, cells: {} };
+    const cn = canonicalOf(r.excursion_title);
+    if (!tourMap[tid].cells[cn]) tourMap[tid].cells[cn] = { booked: 0, onTour: 0 };
+    if (r.guests_booked != null) tourMap[tid].cells[cn].booked += r.guests_booked;
+    if (r.guests_on_tour != null) tourMap[tid].cells[cn].onTour += r.guests_on_tour;
+  });
+  const tourRows = Object.values(tourMap).map(tr => {
+    const t = tourById[tr.tourId];
+    return { tourId: tr.tourId, cells: tr.cells, name: t ? t.name : tr.tourId, date: (t && t.start_date) || "" };
+  }).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+
   const pct = (b, o) => (o > 0 ? Math.round((b / o) * 100) + "%" : "—");
   const fmtDate = (d) => { if (!d) return "no date"; try { return new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); } catch (e) { return d; } };
 
@@ -2846,28 +2863,35 @@ const StatsPage = ({ tours, onClose }) => {
   };
   const dirty = Object.keys(nameEdits).length > 0;
   const inputStyle = { width: "100%", background: "#1a2332", border: "1px solid #ffffff20", borderRadius: 8, padding: "8px 10px", color: "#f0e6d3", fontSize: 14, outline: "none", boxSizing: "border-box" };
+  const secHead = { fontSize: 13, color: "#c9a96e", fontWeight: 700, textTransform: "uppercase", letterSpacing: 1, margin: "4px 0 10px" };
+  const thBase = { position: "sticky", top: 0, background: "#141d2a", color: "#8090a0", fontWeight: 600, padding: "8px 10px", zIndex: 1, borderBottom: "1px solid #ffffff15", whiteSpace: "normal", maxWidth: 120, lineHeight: 1.2 };
+  const tdBase = { padding: "8px 10px", textAlign: "center", borderBottom: "1px solid #ffffff08", whiteSpace: "nowrap", color: "#d0c4b0" };
 
   return (
     <div style={{ position: "fixed", inset: 0, background: "#0d1520", zIndex: 1000, overflowY: "auto" }}>
-      <div style={{ maxWidth: 760, margin: "0 auto", padding: "24px 16px 60px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+      <div style={{ maxWidth: 900, margin: "0 auto", padding: "24px 16px 60px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
           <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 22, color: "#f0e6d3" }}>Booking Statistics</div>
           <button onClick={onClose} style={{ background: "none", border: "none", color: "#607080", fontSize: 26, cursor: "pointer" }}>×</button>
         </div>
 
         {loading ? <div style={{ textAlign: "center", padding: 40, color: "#607080" }}>Loading…</div> : (
           <>
-            <div style={{ fontSize: 13, color: "#c9a96e", fontWeight: 700, textTransform: "uppercase", letterSpacing: 1, margin: "14px 0 8px" }}>Excursion stats names</div>
-            <div style={{ fontSize: 12, color: "#607080", marginBottom: 14, lineHeight: 1.5 }}>Give each excursion the name you want it counted under. Give two excursions the <strong style={{ color: "#8090a0" }}>same</strong> stats name to merge their figures.</div>
-            {sources.map(s => (
-              <div key={s.key} style={{ marginBottom: 12 }}>
-                <div style={{ fontSize: 11, color: "#607080", marginBottom: 4 }}>App name: {s.raw}</div>
-                <input value={nameEdits[s.key] != null ? nameEdits[s.key] : canonicalOf(s.raw)} onChange={e => setNameEdits({ ...nameEdits, [s.key]: e.target.value })} placeholder="Stats name" style={inputStyle} />
+            <button onClick={() => setShowNames(!showNames)} style={{ width: "100%", textAlign: "left", padding: "10px 14px", marginBottom: showNames ? 12 : 22, background: "#1a2332", border: "1px solid #ffffff15", borderRadius: 10, color: "#c9a96e", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>{showNames ? "▾" : "▸"} Edit excursion stats names</button>
+            {showNames && (
+              <div style={{ marginBottom: 24 }}>
+                <div style={{ fontSize: 12, color: "#607080", marginBottom: 14, lineHeight: 1.5 }}>Give each excursion the name you want it counted under. Give two excursions the <strong style={{ color: "#8090a0" }}>same</strong> stats name to merge their figures.</div>
+                {sources.map(s => (
+                  <div key={s.key} style={{ marginBottom: 12 }}>
+                    <div style={{ fontSize: 11, color: "#607080", marginBottom: 4 }}>App name: {s.raw}</div>
+                    <input value={nameEdits[s.key] != null ? nameEdits[s.key] : canonicalOf(s.raw)} onChange={e => setNameEdits({ ...nameEdits, [s.key]: e.target.value })} placeholder="Stats name" style={inputStyle} />
+                  </div>
+                ))}
+                <button onClick={saveNames} disabled={!dirty || saving} style={{ width: "100%", padding: "11px", marginTop: 4, background: (!dirty || saving) ? "#1a2332" : "linear-gradient(135deg,#c9a96e,#a07840)", border: "1px solid #c9a96e40", borderRadius: 10, color: (!dirty || saving) ? "#607080" : "#1a1a2e", fontSize: 14, fontWeight: 700, cursor: (!dirty || saving) ? "default" : "pointer" }}>{saving ? "Saving…" : dirty ? "Save names" : "Names saved"}</button>
               </div>
-            ))}
-            <button onClick={saveNames} disabled={!dirty || saving} style={{ width: "100%", padding: "11px", marginTop: 4, marginBottom: 28, background: (!dirty || saving) ? "#1a2332" : "linear-gradient(135deg,#c9a96e,#a07840)", border: "1px solid #c9a96e40", borderRadius: 10, color: (!dirty || saving) ? "#607080" : "#1a1a2e", fontSize: 14, fontWeight: 700, cursor: (!dirty || saving) ? "default" : "pointer" }}>{saving ? "Saving…" : dirty ? "Save names" : "Names saved"}</button>
+            )}
 
-            <div style={{ fontSize: 13, color: "#c9a96e", fontWeight: 700, textTransform: "uppercase", letterSpacing: 1, margin: "4px 0 12px" }}>Pooled statistics</div>
+            <div style={secHead}>By excursion</div>
             {groups.length === 0 ? <div style={{ textAlign: "center", padding: 30, color: "#405060" }}>No stats entered yet.</div>
               : groups.map((g, gi) => {
                 const entries = [...g.entries].sort((a, b) => {
@@ -2898,9 +2922,43 @@ const StatsPage = ({ tours, onClose }) => {
                   </div>
                 );
               })}
+
+            <div style={{ ...secHead, marginTop: 28 }}>By tour</div>
+            {tourRows.length === 0 ? <div style={{ textAlign: "center", padding: 20, color: "#405060" }}>No tours with stats yet.</div> : (
+              <div style={{ overflowX: "auto", border: "1px solid #ffffff10", borderRadius: 12 }}>
+                <table style={{ borderCollapse: "separate", borderSpacing: 0, fontSize: 12, minWidth: "100%" }}>
+                  <thead>
+                    <tr>
+                      <th style={{ ...thBase, left: 0, zIndex: 3, background: "#141d2a", textAlign: "left", minWidth: 150 }}>Tour</th>
+                      {cols.map((cn, ci) => <th key={ci} style={thBase}>{cn}</th>)}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {tourRows.map((tr, ri) => (
+                      <tr key={ri}>
+                        <td style={{ ...tdBase, position: "sticky", left: 0, background: "#0d1520", zIndex: 2, textAlign: "left", minWidth: 150 }}>
+                          <div style={{ color: "#f0e6d3", fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 150 }}>{tr.name}</div>
+                          <div style={{ color: "#607080", fontSize: 10 }}>{fmtDate(tr.date)}</div>
+                        </td>
+                        {cols.map((cn, ci) => {
+                          const cell = tr.cells[cn];
+                          if (!cell || (cell.booked === 0 && cell.onTour === 0)) return <td key={ci} style={{ ...tdBase, color: "#304050" }}>—</td>;
+                          return (
+                            <td key={ci} style={tdBase}>
+                              <div style={{ color: "#c9a96e", fontWeight: 700 }}>{pct(cell.booked, cell.onTour)}</div>
+                              <div style={{ color: "#607080", fontSize: 10 }}>{cell.booked}/{cell.onTour}</div>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </>
         )}
-        <button onClick={onClose} style={{ width: "100%", marginTop: 10, padding: "13px", background: "transparent", border: "1px solid #ffffff20", borderRadius: 12, color: "#8090a0", fontSize: 14, cursor: "pointer" }}>Close</button>
+        <button onClick={onClose} style={{ width: "100%", marginTop: 24, padding: "13px", background: "transparent", border: "1px solid #ffffff20", borderRadius: 12, color: "#8090a0", fontSize: 14, cursor: "pointer" }}>Close</button>
       </div>
     </div>
   );

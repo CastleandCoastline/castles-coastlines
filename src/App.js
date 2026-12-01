@@ -2522,6 +2522,26 @@ const TourSettingsModal = ({ tour, onSave, onClose, saving }) => {
 };
 
 // ── Excursion Manager (Guide) ────────────────────────────────────────────────
+async function loadExcursionStats(tourId) {
+  const { data, error } = await supabase.from("excursion_stats").select("*").eq("tour_id", tourId);
+  if (error) { console.error(error); return []; }
+  return data || [];
+}
+
+async function saveExcursionStats(tourId, tourGuests, rows) {
+  const g = (tourGuests === "" || tourGuests == null) ? null : parseInt(tourGuests);
+  const payload = rows.map(r => ({
+    tour_id: tourId,
+    excursion_id: String(r.excursion_id),
+    excursion_title: r.excursion_title || "",
+    guests_on_tour: g,
+    guests_booked: (r.guests_booked === "" || r.guests_booked == null) ? null : parseInt(r.guests_booked),
+    updated_at: new Date().toISOString(),
+  }));
+  const { error } = await supabase.from("excursion_stats").upsert(payload, { onConflict: "tour_id,excursion_id" });
+  if (error) throw error;
+}
+
 const ExcursionManager = ({ tour, onClose, onRefresh, showStatus }) => {
   const [showLibPicker, setShowLibPicker] = useState(false);
   const [libItems, setLibItems] = useState([]);
@@ -2531,6 +2551,23 @@ const ExcursionManager = ({ tour, onClose, onRefresh, showStatus }) => {
   const [editingExc, setEditingExc] = useState(null);
   const [viewingBookings, setViewingBookings] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [tourGuests, setTourGuests] = useState("");
+  const [bookedByExc, setBookedByExc] = useState({});
+  const [statsSaving, setStatsSaving] = useState(false);
+  useEffect(() => {
+    (async () => {
+      try {
+        const stats = await loadExcursionStats(tour.id);
+        if (stats && stats.length) {
+          const wg = stats.find(s => s.guests_on_tour != null);
+          if (wg) setTourGuests(String(wg.guests_on_tour));
+          const map = {};
+          stats.forEach(s => { if (s.excursion_id != null && s.guests_booked != null) map[String(s.excursion_id)] = String(s.guests_booked); });
+          setBookedByExc(map);
+        }
+      } catch (e) { console.error(e); }
+    })();
+  }, []);
 
   const fetchData = async () => {
     setLoading(true);
@@ -2579,6 +2616,16 @@ const ExcursionManager = ({ tour, onClose, onRefresh, showStatus }) => {
     fetchData();
   };
 
+  const handleSaveStats = async () => {
+    setStatsSaving(true);
+    try {
+      const rows = excursions.map(e => ({ excursion_id: e.id, excursion_title: e.title, guests_booked: bookedByExc[String(e.id)] }));
+      await saveExcursionStats(tour.id, tourGuests, rows);
+      showStatus("✓ Booking stats saved");
+    } catch (e) { console.error(e); showStatus("❌ Failed to save stats"); }
+    setStatsSaving(false);
+  };
+
   const handleDeleteBooking = async (id) => {
     if (!window.confirm("Remove this booking?")) return;
     try { await deleteBooking(id); await fetchData(); }
@@ -2603,6 +2650,27 @@ const ExcursionManager = ({ tour, onClose, onRefresh, showStatus }) => {
             📚 Add from Library
           </button>
         </div>
+        {(!loading && excursions.length > 0) && (
+          <div style={{ background: "#0d1520", border: "1px solid #c9a96e30", borderRadius: 12, padding: "14px 16px", marginBottom: 12 }}>
+            <div style={{ fontSize: 12, color: "#c9a96e", letterSpacing: 1, textTransform: "uppercase", fontWeight: 600, marginBottom: 4 }}>📊 Booking Stats</div>
+            <div style={{ fontSize: 11, color: "#607080", marginBottom: 12, lineHeight: 1.5 }}>Shows guests how popular each excursion is. Enter the real figures for this tour.</div>
+            <label style={{ fontSize: 11, color: "#8090a0", display: "block", marginBottom: 4 }}>Guests on this tour</label>
+            <input type="number" min={0} value={tourGuests} onChange={ev => setTourGuests(ev.target.value)} placeholder="e.g. 44"
+              style={{ width: "100%", background: "#1a2332", border: "1px solid #ffffff20", borderRadius: 8, padding: "8px 10px", color: "#f0e6d3", fontSize: 14, outline: "none", marginBottom: 12, boxSizing: "border-box" }} />
+            {excursions.map(ex => (
+              <div key={ex.id} style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+                <div style={{ flex: 1, fontSize: 13, color: "#d0c4b0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{ex.title}</div>
+                <input type="number" min={0} value={bookedByExc[String(ex.id)] || ""} onChange={ev => setBookedByExc({ ...bookedByExc, [String(ex.id)]: ev.target.value })} placeholder="booked"
+                  style={{ width: 90, flexShrink: 0, background: "#1a2332", border: "1px solid #ffffff20", borderRadius: 8, padding: "7px 8px", color: "#c9a96e", fontSize: 13, outline: "none", textAlign: "center", boxSizing: "border-box" }} />
+              </div>
+            ))}
+            <button onClick={handleSaveStats} disabled={statsSaving}
+              style={{ width: "100%", marginTop: 6, padding: "9px", background: statsSaving ? "#806040" : "#c9a96e20", border: "1px solid #c9a96e40", borderRadius: 10, color: "#c9a96e", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+              {statsSaving ? "Saving…" : "Save Booking Stats"}
+            </button>
+          </div>
+        )}
+
         {deletedExc && (
           <div style={{ background: "#2a3a2a", border: "1px solid #4a6a4a", borderRadius: 10, padding: "10px 14px", marginBottom: 12, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <div style={{ fontSize: 12, color: "#8aba8a" }}>"{deletedExc.title}" deleted</div>

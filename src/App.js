@@ -1383,6 +1383,37 @@ const ExcursionDayInline = ({ tour, dayLocation, guestName, dayIdx }) => {
 
 // ── Excursion Day Banner ─────────────────────────────────────────────────────
 // ── Guest Excursions Page ─────────────────────────────────────────────────────
+// Social-proof badge thresholds — tweak after seeing real data
+const BADGE_PCT_MIN = 50;
+const BADGE_COUNT_MIN = 15;
+const BADGE_RATING_MIN = 4.2;
+
+async function loadExcursionStatsAll() {
+  const { data, error } = await supabase.from("excursion_stats").select("excursion_title, guests_on_tour, guests_booked");
+  if (error) { console.error(error); return {}; }
+  const map = {};
+  (data || []).forEach(r => {
+    const key = (r.excursion_title || "").trim().toLowerCase();
+    if (!key) return;
+    if (!map[key]) map[key] = { booked: 0, onTour: 0 };
+    if (r.guests_booked != null) map[key].booked += r.guests_booked;
+    if (r.guests_on_tour != null) map[key].onTour += r.guests_on_tour;
+  });
+  return map;
+}
+
+function getExcursionBadge(title, statsByTitle) {
+  const key = (title || "").trim().toLowerCase();
+  const s = statsByTitle[key];
+  if (!s) return null;
+  if (s.onTour > 0) {
+    const pct = Math.round((s.booked / s.onTour) * 100);
+    if (pct >= BADGE_PCT_MIN) return "🔥 " + pct + "% of guests book this";
+  }
+  if (s.booked >= BADGE_COUNT_MIN) return "👥 " + s.booked + " guests have booked this";
+  return null;
+}
+
 const ExcursionsPage = ({ tour, guestName }) => {
   const [excursions, setExcursions] = useState([]);
   const [bookings, setBookings] = useState([]);
@@ -1394,6 +1425,7 @@ const ExcursionsPage = ({ tour, guestName }) => {
   const [paymentMethod, setPaymentMethod] = useState("Credit Card");
   const [submitting, setSubmitting] = useState(false);
   const [, setSubmitted] = useState({});
+  const [statsByTitle, setStatsByTitle] = useState({});
   const [error, setError] = useState("");
 
   const fetchData = async () => {
@@ -1402,6 +1434,8 @@ const ExcursionsPage = ({ tour, guestName }) => {
       const [exc, book] = await Promise.all([loadExcursions(tour.id), loadBookings(tour.id)]);
       setExcursions(exc);
       setBookings(book);
+      const statsMap = await loadExcursionStatsAll();
+      setStatsByTitle(statsMap);
     } catch (e) { console.error(e); }
     setLoading(false);
   };
@@ -1445,7 +1479,7 @@ const ExcursionsPage = ({ tour, guestName }) => {
     <div style={{ padding: "0 0 20px" }}>
       <div style={{ padding: "20px 20px 12px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-          <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 22, fontWeight: 700, marginBottom: 4 }}>Optional Excursions</div>
+          <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 22, fontWeight: 700, marginBottom: 4 }}>Complete Your Vacation</div>
           {guestName && (
             <button onClick={() => { localStorage.removeItem("cc_guest_surname"); window.location.reload(); }}
               style={{ background: "none", border: "1px solid #ffffff20", borderRadius: 8, padding: "4px 10px", color: "#607080", fontSize: 11, cursor: "pointer", flexShrink: 0 }}>
@@ -1474,6 +1508,7 @@ const ExcursionsPage = ({ tour, guestName }) => {
                   <div style={{ fontSize: 10, color: "#506070" }}>per person</div>
                 </div>
               </div>
+              {(() => { const b = getExcursionBadge(exc.title, statsByTitle); return b ? <div style={{ display: "inline-block", background: "#c9a96e20", border: "1px solid #c9a96e50", borderRadius: 20, padding: "4px 12px", color: "#c9a96e", fontSize: 12, fontWeight: 600, marginBottom: 10 }}>{b}</div> : null; })()}
               {exc.description && <div style={{ fontSize: 13, color: "#8090a0", lineHeight: 1.6, marginBottom: 12 }}>{exc.description}</div>}
               {exc.deadline && <div style={{ fontSize: 11, color: "#506070", marginBottom: 12 }}>📅 Booking deadline: {exc.deadline}</div>}
 
@@ -1789,13 +1824,13 @@ const AnnouncementBanner = ({ text }) => {
 
 // ── Guest Nav ─────────────────────────────────────────────────────────────────
 const GuestNav = ({ active, onChange }) => {
-  const tabs = [{ id: "itinerary", icon: "🗓️", label: "Itinerary" }, { id: "coach", icon: "🚌", label: "Seats" }, { id: "photos", icon: "📸", label: "Photos" }, { id: "excursions", icon: "🎭", label: "Excursions" }, { id: "info", icon: "💡", label: "Info" }, { id: "contact", icon: "📞", label: "Contact" }];
+  const tabs = [{ id: "itinerary", icon: "🗓️", label: "Itinerary" }, { id: "coach", icon: "🚌", label: "Seating Rotation" }, { id: "photos", icon: "📸", label: "Photos" }, { id: "excursions", icon: "🎭", label: "Complete Your Vacation" }, { id: "info", icon: "💡", label: "Important Info" }, { id: "contact", icon: "📞", label: "Contact" }];
   return (
     <div className="guest-nav" style={{ display: "flex", borderTop: "1px solid #ffffff10", background: "#0d1520", flexShrink: 0, paddingBottom: "max(env(safe-area-inset-bottom, 0px), 16px)" }}>
       {tabs.map((tab) => (
         <button key={tab.id} onClick={() => onChange(tab.id)} style={{ flex: 1, padding: "12px 2px 10px", background: "none", border: "none", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", gap: 3, borderTop: `2px solid ${active === tab.id ? "#c9a96e" : "transparent"}` }}>
           <span style={{ fontSize: 18 }}>{tab.icon}</span>
-          <span style={{ fontSize: 11, color: active === tab.id ? "#c9a96e" : "#506070", fontFamily: "'Lato',sans-serif", fontWeight: active === tab.id ? 700 : 400 }}>{tab.label}</span>
+          <span style={{ fontSize: 11, color: active === tab.id ? "#c9a96e" : "#506070", fontFamily: "'Lato',sans-serif", fontWeight: active === tab.id ? 700 : 400, textAlign: "center", lineHeight: 1.1 }}>{tab.label}</span>
         </button>
       ))}
     </div>

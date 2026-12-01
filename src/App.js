@@ -2770,77 +2770,136 @@ const ExcursionManager = ({ tour, onClose, onRefresh, showStatus }) => {
 // ── Excursion Library (Manage Content) ───────────────────────────────────────
 const StatsPage = ({ tours, onClose }) => {
   const [rows, setRows] = useState([]);
+  const [aliases, setAliases] = useState([]);
   const [loading, setLoading] = useState(true);
-  useEffect(() => {
-    (async () => {
-      try {
-        const { data } = await supabase.from("excursion_stats").select("*");
-        setRows(data || []);
-      } catch (e) { console.error(e); }
-      setLoading(false);
-    })();
-  }, []);
+  const [nameEdits, setNameEdits] = useState({});
+  const [saving, setSaving] = useState(false);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const [sr, ar] = await Promise.all([
+        supabase.from("excursion_stats").select("*"),
+        supabase.from("excursion_aliases").select("*"),
+      ]);
+      setRows(sr.data || []);
+      setAliases(ar.data || []);
+    } catch (e) { console.error(e); }
+    setLoading(false);
+  };
+  useEffect(() => { load(); }, []);
 
   const norm = (t) => (t || "").trim().toLowerCase().replace(/\s+/g, " ");
   const tourById = {};
   (tours || []).forEach(t => { tourById[t.id] = t; });
 
-  const groups = {};
+  const aliasMap = {};
+  aliases.forEach(a => { if (a.raw_key) aliasMap[a.raw_key] = a.canonical_name || ""; });
+  const canonicalOf = (title) => {
+    const a = aliasMap[norm(title)];
+    return (a && a.trim()) ? a.trim() : (title || "").trim();
+  };
+
+  const sourcesMap = {};
   rows.forEach(r => {
-    const key = norm(r.excursion_title);
-    if (!key) return;
-    if (!groups[key]) groups[key] = { title: r.excursion_title, entries: [], booked: 0, onTour: 0 };
-    const g = groups[key];
-    g.entries.push(r);
-    if (r.guests_booked != null) g.booked += r.guests_booked;
-    if (r.guests_on_tour != null) g.onTour += r.guests_on_tour;
+    const k = norm(r.excursion_title);
+    if (!k) return;
+    if (!sourcesMap[k]) sourcesMap[k] = { key: k, raw: r.excursion_title, entries: [], booked: 0, onTour: 0 };
+    const s = sourcesMap[k];
+    s.entries.push(r);
+    if (r.guests_booked != null) s.booked += r.guests_booked;
+    if (r.guests_on_tour != null) s.onTour += r.guests_on_tour;
   });
-  const list = Object.values(groups).sort((a, b) => a.title.localeCompare(b.title));
+  const sources = Object.values(sourcesMap).sort((a, b) => a.raw.localeCompare(b.raw));
+
+  const groupsMap = {};
+  sources.forEach(s => {
+    const cn = canonicalOf(s.raw);
+    const gk = cn.toLowerCase();
+    if (!groupsMap[gk]) groupsMap[gk] = { name: cn, entries: [], booked: 0, onTour: 0, srcN: 0 };
+    const g = groupsMap[gk];
+    g.entries = g.entries.concat(s.entries);
+    g.booked += s.booked;
+    g.onTour += s.onTour;
+    g.srcN += 1;
+  });
+  const groups = Object.values(groupsMap).sort((a, b) => a.name.localeCompare(b.name));
 
   const pct = (b, o) => (o > 0 ? Math.round((b / o) * 100) + "%" : "—");
   const fmtDate = (d) => { if (!d) return "no date"; try { return new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); } catch (e) { return d; } };
 
+  const saveNames = async () => {
+    setSaving(true);
+    try {
+      const payload = sources.map(s => ({
+        raw_key: s.key,
+        raw_title: s.raw,
+        canonical_name: (nameEdits[s.key] != null ? nameEdits[s.key] : canonicalOf(s.raw)).trim(),
+        updated_at: new Date().toISOString(),
+      }));
+      const { error } = await supabase.from("excursion_aliases").upsert(payload, { onConflict: "raw_key" });
+      if (error) throw error;
+      setNameEdits({});
+      await load();
+    } catch (e) { console.error(e); window.alert("Couldn't save names — please try again."); }
+    setSaving(false);
+  };
+  const dirty = Object.keys(nameEdits).length > 0;
+  const inputStyle = { width: "100%", background: "#1a2332", border: "1px solid #ffffff20", borderRadius: 8, padding: "8px 10px", color: "#f0e6d3", fontSize: 14, outline: "none", boxSizing: "border-box" };
+
   return (
     <div style={{ position: "fixed", inset: 0, background: "#0d1520", zIndex: 1000, overflowY: "auto" }}>
-      <div style={{ maxWidth: 700, margin: "0 auto", padding: "24px 16px 60px" }}>
+      <div style={{ maxWidth: 760, margin: "0 auto", padding: "24px 16px 60px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
           <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 22, color: "#f0e6d3" }}>Booking Statistics</div>
           <button onClick={onClose} style={{ background: "none", border: "none", color: "#607080", fontSize: 26, cursor: "pointer" }}>×</button>
         </div>
-        <div style={{ fontSize: 12, color: "#607080", marginBottom: 20, lineHeight: 1.5 }}>The figures you've entered, pooled by excursion. The same excursion must share the exact title across tours to combine — if one appears split in two below, the titles differ.</div>
 
-        {loading ? <div style={{ textAlign: "center", padding: 40, color: "#607080" }}>Loading…</div>
-          : list.length === 0 ? <div style={{ textAlign: "center", padding: 40, color: "#405060" }}>No stats entered yet. Add figures in a tour's Manage Excursions → Booking Stats.</div>
-          : list.map((g, gi) => {
-            const entries = [...g.entries].sort((a, b) => {
-              const da = (tourById[a.tour_id] && tourById[a.tour_id].start_date) || "";
-              const db = (tourById[b.tour_id] && tourById[b.tour_id].start_date) || "";
-              return db.localeCompare(da);
-            });
-            return (
-              <div key={gi} style={{ background: "#1a2332", borderRadius: 14, border: "1px solid #ffffff10", padding: "16px 18px", marginBottom: 14 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 10, gap: 10 }}>
-                  <div style={{ fontSize: 15, fontWeight: 700, color: "#f0e6d3" }}>{g.title}</div>
-                  <div style={{ fontSize: 20, fontWeight: 700, color: "#c9a96e", flexShrink: 0 }}>{pct(g.booked, g.onTour)}</div>
-                </div>
-                <div style={{ fontSize: 11, color: "#8090a0", marginBottom: 12 }}>Overall — {g.booked} of {g.onTour} guests across {g.entries.length} tour{g.entries.length === 1 ? "" : "s"}</div>
-                {entries.map((r, ri) => {
-                  const t = tourById[r.tour_id];
-                  return (
-                    <div key={ri} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "7px 0", borderTop: "1px solid #ffffff08" }}>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 13, color: "#d0c4b0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t ? t.name : r.tour_id}{ri === 0 ? " · most recent" : ""}</div>
-                        <div style={{ fontSize: 11, color: "#607080" }}>{fmtDate(t && t.start_date)}</div>
-                      </div>
-                      <div style={{ fontSize: 12, color: "#8090a0", flexShrink: 0 }}>{r.guests_booked != null ? r.guests_booked : "—"} / {r.guests_on_tour != null ? r.guests_on_tour : "—"}</div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: "#c9a96e", width: 48, textAlign: "right", flexShrink: 0 }}>{pct(r.guests_booked, r.guests_on_tour)}</div>
-                    </div>
-                  );
-                })}
+        {loading ? <div style={{ textAlign: "center", padding: 40, color: "#607080" }}>Loading…</div> : (
+          <>
+            <div style={{ fontSize: 13, color: "#c9a96e", fontWeight: 700, textTransform: "uppercase", letterSpacing: 1, margin: "14px 0 8px" }}>Excursion stats names</div>
+            <div style={{ fontSize: 12, color: "#607080", marginBottom: 14, lineHeight: 1.5 }}>Give each excursion the name you want it counted under. Give two excursions the <strong style={{ color: "#8090a0" }}>same</strong> stats name to merge their figures.</div>
+            {sources.map(s => (
+              <div key={s.key} style={{ marginBottom: 12 }}>
+                <div style={{ fontSize: 11, color: "#607080", marginBottom: 4 }}>App name: {s.raw}</div>
+                <input value={nameEdits[s.key] != null ? nameEdits[s.key] : canonicalOf(s.raw)} onChange={e => setNameEdits({ ...nameEdits, [s.key]: e.target.value })} placeholder="Stats name" style={inputStyle} />
               </div>
-            );
-          })}
+            ))}
+            <button onClick={saveNames} disabled={!dirty || saving} style={{ width: "100%", padding: "11px", marginTop: 4, marginBottom: 28, background: (!dirty || saving) ? "#1a2332" : "linear-gradient(135deg,#c9a96e,#a07840)", border: "1px solid #c9a96e40", borderRadius: 10, color: (!dirty || saving) ? "#607080" : "#1a1a2e", fontSize: 14, fontWeight: 700, cursor: (!dirty || saving) ? "default" : "pointer" }}>{saving ? "Saving…" : dirty ? "Save names" : "Names saved"}</button>
 
+            <div style={{ fontSize: 13, color: "#c9a96e", fontWeight: 700, textTransform: "uppercase", letterSpacing: 1, margin: "4px 0 12px" }}>Pooled statistics</div>
+            {groups.length === 0 ? <div style={{ textAlign: "center", padding: 30, color: "#405060" }}>No stats entered yet.</div>
+              : groups.map((g, gi) => {
+                const entries = [...g.entries].sort((a, b) => {
+                  const da = (tourById[a.tour_id] && tourById[a.tour_id].start_date) || "";
+                  const db = (tourById[b.tour_id] && tourById[b.tour_id].start_date) || "";
+                  return db.localeCompare(da);
+                });
+                return (
+                  <div key={gi} style={{ background: "#1a2332", borderRadius: 14, border: "1px solid #ffffff10", padding: "16px 18px", marginBottom: 14 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 10, gap: 10 }}>
+                      <div style={{ fontSize: 15, fontWeight: 700, color: "#f0e6d3" }}>{g.name}</div>
+                      <div style={{ fontSize: 20, fontWeight: 700, color: "#c9a96e", flexShrink: 0 }}>{pct(g.booked, g.onTour)}</div>
+                    </div>
+                    <div style={{ fontSize: 11, color: "#8090a0", marginBottom: 12 }}>Overall — {g.booked} of {g.onTour} guests across {entries.length} tour{entries.length === 1 ? "" : "s"}{g.srcN > 1 ? " · " + g.srcN + " names merged" : ""}</div>
+                    {entries.map((r, ri) => {
+                      const t = tourById[r.tour_id];
+                      return (
+                        <div key={ri} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, padding: "7px 0", borderTop: "1px solid #ffffff08" }}>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontSize: 13, color: "#d0c4b0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t ? t.name : r.tour_id}{ri === 0 ? " · most recent" : ""}</div>
+                            <div style={{ fontSize: 11, color: "#607080" }}>{fmtDate(t && t.start_date)}</div>
+                          </div>
+                          <div style={{ fontSize: 12, color: "#8090a0", flexShrink: 0 }}>{r.guests_booked != null ? r.guests_booked : "—"} / {r.guests_on_tour != null ? r.guests_on_tour : "—"}</div>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: "#c9a96e", width: 48, textAlign: "right", flexShrink: 0 }}>{pct(r.guests_booked, r.guests_on_tour)}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+          </>
+        )}
         <button onClick={onClose} style={{ width: "100%", marginTop: 10, padding: "13px", background: "transparent", border: "1px solid #ffffff20", borderRadius: 12, color: "#8090a0", fontSize: 14, cursor: "pointer" }}>Close</button>
       </div>
     </div>

@@ -2771,20 +2771,26 @@ const ExcursionManager = ({ tour, onClose, onRefresh, showStatus }) => {
 const StatsPage = ({ tours, onClose }) => {
   const [rows, setRows] = useState([]);
   const [aliases, setAliases] = useState([]);
+  const [itins, setItins] = useState([]);
   const [loading, setLoading] = useState(true);
   const [nameEdits, setNameEdits] = useState({});
+  const [itinEdits, setItinEdits] = useState({});
   const [saving, setSaving] = useState(false);
+  const [savingItin, setSavingItin] = useState(false);
   const [showNames, setShowNames] = useState(false);
+  const [showItins, setShowItins] = useState(false);
 
   const load = async () => {
     setLoading(true);
     try {
-      const [sr, ar] = await Promise.all([
+      const [sr, ar, ir] = await Promise.all([
         supabase.from("excursion_stats").select("*"),
         supabase.from("excursion_aliases").select("*"),
+        supabase.from("tour_itineraries").select("*"),
       ]);
       setRows(sr.data || []);
       setAliases(ar.data || []);
+      setItins(ir.data || []);
     } catch (e) { console.error(e); }
     setLoading(false);
   };
@@ -2799,6 +2805,15 @@ const StatsPage = ({ tours, onClose }) => {
   const canonicalOf = (title) => {
     const a = aliasMap[norm(title)];
     return (a && a.trim()) ? a.trim() : (title || "").trim();
+  };
+
+  const itinMap = {};
+  itins.forEach(i => { if (i.tour_id) itinMap[i.tour_id] = i.itinerary_name || ""; });
+  const itinOf = (tid) => {
+    const v = itinMap[tid];
+    if (v && v.trim()) return v.trim();
+    const t = tourById[tid];
+    return t ? t.name : tid;
   };
 
   const sourcesMap = {};
@@ -2825,9 +2840,9 @@ const StatsPage = ({ tours, onClose }) => {
     g.srcN += 1;
   });
   const groups = Object.values(groupsMap).sort((a, b) => a.name.localeCompare(b.name));
-
   const cols = groups.map(g => g.name);
 
+  // By tour
   const tourMap = {};
   rows.forEach(r => {
     const tid = r.tour_id;
@@ -2839,33 +2854,119 @@ const StatsPage = ({ tours, onClose }) => {
   });
   const tourRows = Object.values(tourMap).map(tr => {
     const t = tourById[tr.tourId];
-    return { tourId: tr.tourId, cells: tr.cells, name: t ? t.name : tr.tourId, date: (t && t.start_date) || "" };
-  }).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    return { tourId: tr.tourId, cells: tr.cells, label: t ? t.name : tr.tourId, sub: fmtDate((t && t.start_date)) };
+  }).sort((a, b) => a.label.localeCompare(b.label));
 
-  const pct = (b, o) => (o > 0 ? Math.round((b / o) * 100) + "%" : "—");
-  const fmtDate = (d) => { if (!d) return "no date"; try { return new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); } catch (e) { return d; } };
+  // By itinerary
+  const itinAgg = {};
+  Object.values(tourMap).forEach(tr => {
+    const name = itinOf(tr.tourId);
+    const ik = name.toLowerCase();
+    if (!itinAgg[ik]) itinAgg[ik] = { label: name, cells: {}, tourIds: new Set() };
+    itinAgg[ik].tourIds.add(tr.tourId);
+    Object.keys(tr.cells).forEach(cn => {
+      if (!itinAgg[ik].cells[cn]) itinAgg[ik].cells[cn] = { booked: 0, onTour: 0 };
+      itinAgg[ik].cells[cn].booked += tr.cells[cn].booked;
+      itinAgg[ik].cells[cn].onTour += tr.cells[cn].onTour;
+    });
+  });
+  const itinRows = Object.values(itinAgg).map(g => ({ label: g.label, sub: g.tourIds.size + " tour" + (g.tourIds.size === 1 ? "" : "s"), cells: g.cells })).sort((a, b) => a.label.localeCompare(b.label));
+
+  // Overall totals row (per canonical excursion across everything)
+  const overallCells = {};
+  groups.forEach(g => { overallCells[g.name] = { booked: g.booked, onTour: g.onTour }; });
+
+  function pctF(b, o) { return (o > 0 ? Math.round((b / o) * 100) + "%" : "—"); }
+  function fmtDate(d) { if (!d) return "no date"; try { return new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); } catch (e) { return d; } }
 
   const saveNames = async () => {
     setSaving(true);
     try {
       const payload = sources.map(s => ({
-        raw_key: s.key,
-        raw_title: s.raw,
+        raw_key: s.key, raw_title: s.raw,
         canonical_name: (nameEdits[s.key] != null ? nameEdits[s.key] : canonicalOf(s.raw)).trim(),
         updated_at: new Date().toISOString(),
       }));
       const { error } = await supabase.from("excursion_aliases").upsert(payload, { onConflict: "raw_key" });
       if (error) throw error;
-      setNameEdits({});
-      await load();
+      setNameEdits({}); await load();
     } catch (e) { console.error(e); window.alert("Couldn't save names — please try again."); }
     setSaving(false);
   };
+
+  const saveItins = async () => {
+    setSavingItin(true);
+    try {
+      const payload = tourRows.map(tr => ({
+        tour_id: tr.tourId,
+        itinerary_name: (itinEdits[tr.tourId] != null ? itinEdits[tr.tourId] : itinOf(tr.tourId)).trim(),
+        updated_at: new Date().toISOString(),
+      }));
+      const { error } = await supabase.from("tour_itineraries").upsert(payload, { onConflict: "tour_id" });
+      if (error) throw error;
+      setItinEdits({}); await load();
+    } catch (e) { console.error(e); window.alert("Couldn't save itineraries — please try again."); }
+    setSavingItin(false);
+  };
+
   const dirty = Object.keys(nameEdits).length > 0;
+  const dirtyItin = Object.keys(itinEdits).length > 0;
   const inputStyle = { width: "100%", background: "#1a2332", border: "1px solid #ffffff20", borderRadius: 8, padding: "8px 10px", color: "#f0e6d3", fontSize: 14, outline: "none", boxSizing: "border-box" };
   const secHead = { fontSize: 13, color: "#c9a96e", fontWeight: 700, textTransform: "uppercase", letterSpacing: 1, margin: "4px 0 10px" };
+  const toggleBtn = { width: "100%", textAlign: "left", padding: "10px 14px", marginBottom: 10, background: "#1a2332", border: "1px solid #ffffff15", borderRadius: 10, color: "#c9a96e", fontSize: 13, fontWeight: 600, cursor: "pointer" };
   const thBase = { position: "sticky", top: 0, background: "#141d2a", color: "#8090a0", fontWeight: 600, padding: "8px 10px", zIndex: 1, borderBottom: "1px solid #ffffff15", whiteSpace: "normal", maxWidth: 120, lineHeight: 1.2 };
   const tdBase = { padding: "8px 10px", textAlign: "center", borderBottom: "1px solid #ffffff08", whiteSpace: "nowrap", color: "#d0c4b0" };
+
+  const renderGrid = (items, firstHead, totalRow) => (
+    <div style={{ overflowX: "auto", border: "1px solid #ffffff10", borderRadius: 12, marginBottom: 8 }}>
+      <table style={{ borderCollapse: "separate", borderSpacing: 0, fontSize: 12, minWidth: "100%" }}>
+        <thead>
+          <tr>
+            <th style={{ ...thBase, left: 0, zIndex: 3, background: "#141d2a", textAlign: "left", minWidth: 150 }}>{firstHead}</th>
+            {cols.map((cn, ci) => <th key={ci} style={thBase}>{cn}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((it, ri) => (
+            <tr key={ri}>
+              <td style={{ ...tdBase, position: "sticky", left: 0, background: "#0d1520", zIndex: 2, textAlign: "left", minWidth: 150 }}>
+                <div style={{ color: "#f0e6d3", fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 150 }}>{it.label}</div>
+                <div style={{ color: "#607080", fontSize: 10 }}>{it.sub}</div>
+              </td>
+              {cols.map((cn, ci) => {
+                const cell = it.cells[cn];
+                if (!cell || (cell.booked === 0 && cell.onTour === 0)) return <td key={ci} style={{ ...tdBase, color: "#304050" }}>—</td>;
+                return (
+                  <td key={ci} style={tdBase}>
+                    <div style={{ color: "#c9a96e", fontWeight: 700 }}>{pctF(cell.booked, cell.onTour)}</div>
+                    <div style={{ color: "#607080", fontSize: 10 }}>{cell.booked}/{cell.onTour}</div>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+          {totalRow && (
+            <tr>
+              <td style={{ ...tdBase, position: "sticky", left: 0, background: "#141d2a", zIndex: 2, textAlign: "left", minWidth: 150, borderTop: "2px solid #c9a96e40" }}>
+                <div style={{ color: "#c9a96e", fontWeight: 700 }}>Overall average</div>
+                <div style={{ color: "#607080", fontSize: 10 }}>all tours</div>
+              </td>
+              {cols.map((cn, ci) => {
+                const cell = totalRow[cn];
+                if (!cell || (cell.booked === 0 && cell.onTour === 0)) return <td key={ci} style={{ ...tdBase, color: "#304050", background: "#141d2a", borderTop: "2px solid #c9a96e40" }}>—</td>;
+                return (
+                  <td key={ci} style={{ ...tdBase, background: "#141d2a", borderTop: "2px solid #c9a96e40" }}>
+                    <div style={{ color: "#f0e6d3", fontWeight: 700 }}>{pctF(cell.booked, cell.onTour)}</div>
+                    <div style={{ color: "#607080", fontSize: 10 }}>{cell.booked}/{cell.onTour}</div>
+                  </td>
+                );
+              })}
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
 
   return (
     <div style={{ position: "fixed", inset: 0, background: "#0d1520", zIndex: 1000, overflowY: "auto" }}>
@@ -2877,9 +2978,9 @@ const StatsPage = ({ tours, onClose }) => {
 
         {loading ? <div style={{ textAlign: "center", padding: 40, color: "#607080" }}>Loading…</div> : (
           <>
-            <button onClick={() => setShowNames(!showNames)} style={{ width: "100%", textAlign: "left", padding: "10px 14px", marginBottom: showNames ? 12 : 22, background: "#1a2332", border: "1px solid #ffffff15", borderRadius: 10, color: "#c9a96e", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>{showNames ? "▾" : "▸"} Edit excursion stats names</button>
+            <button onClick={() => setShowNames(!showNames)} style={toggleBtn}>{showNames ? "▾" : "▸"} Edit excursion stats names</button>
             {showNames && (
-              <div style={{ marginBottom: 24 }}>
+              <div style={{ marginBottom: 18 }}>
                 <div style={{ fontSize: 12, color: "#607080", marginBottom: 14, lineHeight: 1.5 }}>Give each excursion the name you want it counted under. Give two excursions the <strong style={{ color: "#8090a0" }}>same</strong> stats name to merge their figures.</div>
                 {sources.map(s => (
                   <div key={s.key} style={{ marginBottom: 12 }}>
@@ -2891,7 +2992,27 @@ const StatsPage = ({ tours, onClose }) => {
               </div>
             )}
 
-            <div style={secHead}>By excursion</div>
+            <button onClick={() => setShowItins(!showItins)} style={{ ...toggleBtn, marginBottom: showItins ? 10 : 22 }}>{showItins ? "▾" : "▸"} Edit itinerary names</button>
+            {showItins && (
+              <div style={{ marginBottom: 22 }}>
+                <div style={{ fontSize: 12, color: "#607080", marginBottom: 14, lineHeight: 1.5 }}>Give the <strong style={{ color: "#8090a0" }}>same</strong> itinerary name to tours that are really the same itinerary, so they pool together under "By itinerary" below.</div>
+                {tourRows.map(tr => (
+                  <div key={tr.tourId} style={{ marginBottom: 12 }}>
+                    <div style={{ fontSize: 11, color: "#607080", marginBottom: 4 }}>{tr.label} · {tr.sub}</div>
+                    <input value={itinEdits[tr.tourId] != null ? itinEdits[tr.tourId] : itinOf(tr.tourId)} onChange={e => setItinEdits({ ...itinEdits, [tr.tourId]: e.target.value })} placeholder="Itinerary name" style={inputStyle} />
+                  </div>
+                ))}
+                <button onClick={saveItins} disabled={!dirtyItin || savingItin} style={{ width: "100%", padding: "11px", marginTop: 4, background: (!dirtyItin || savingItin) ? "#1a2332" : "linear-gradient(135deg,#c9a96e,#a07840)", border: "1px solid #c9a96e40", borderRadius: 10, color: (!dirtyItin || savingItin) ? "#607080" : "#1a1a2e", fontSize: 14, fontWeight: 700, cursor: (!dirtyItin || savingItin) ? "default" : "pointer" }}>{savingItin ? "Saving…" : dirtyItin ? "Save itineraries" : "Itineraries saved"}</button>
+              </div>
+            )}
+
+            <div style={secHead}>By tour</div>
+            {tourRows.length === 0 ? <div style={{ textAlign: "center", padding: 20, color: "#405060" }}>No tours with stats yet.</div> : renderGrid(tourRows, "Tour", overallCells)}
+
+            <div style={{ ...secHead, marginTop: 28 }}>By itinerary</div>
+            {itinRows.length === 0 ? <div style={{ textAlign: "center", padding: 20, color: "#405060" }}>No tours with stats yet.</div> : renderGrid(itinRows, "Itinerary", null)}
+
+            <div style={{ ...secHead, marginTop: 28 }}>By excursion</div>
             {groups.length === 0 ? <div style={{ textAlign: "center", padding: 30, color: "#405060" }}>No stats entered yet.</div>
               : groups.map((g, gi) => {
                 const entries = [...g.entries].sort((a, b) => {
@@ -2903,7 +3024,7 @@ const StatsPage = ({ tours, onClose }) => {
                   <div key={gi} style={{ background: "#1a2332", borderRadius: 14, border: "1px solid #ffffff10", padding: "16px 18px", marginBottom: 14 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 10, gap: 10 }}>
                       <div style={{ fontSize: 15, fontWeight: 700, color: "#f0e6d3" }}>{g.name}</div>
-                      <div style={{ fontSize: 20, fontWeight: 700, color: "#c9a96e", flexShrink: 0 }}>{pct(g.booked, g.onTour)}</div>
+                      <div style={{ fontSize: 20, fontWeight: 700, color: "#c9a96e", flexShrink: 0 }}>{pctF(g.booked, g.onTour)}</div>
                     </div>
                     <div style={{ fontSize: 11, color: "#8090a0", marginBottom: 12 }}>Overall — {g.booked} of {g.onTour} guests across {entries.length} tour{entries.length === 1 ? "" : "s"}{g.srcN > 1 ? " · " + g.srcN + " names merged" : ""}</div>
                     {entries.map((r, ri) => {
@@ -2915,47 +3036,13 @@ const StatsPage = ({ tours, onClose }) => {
                             <div style={{ fontSize: 11, color: "#607080" }}>{fmtDate(t && t.start_date)}</div>
                           </div>
                           <div style={{ fontSize: 12, color: "#8090a0", flexShrink: 0 }}>{r.guests_booked != null ? r.guests_booked : "—"} / {r.guests_on_tour != null ? r.guests_on_tour : "—"}</div>
-                          <div style={{ fontSize: 13, fontWeight: 700, color: "#c9a96e", width: 48, textAlign: "right", flexShrink: 0 }}>{pct(r.guests_booked, r.guests_on_tour)}</div>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: "#c9a96e", width: 48, textAlign: "right", flexShrink: 0 }}>{pctF(r.guests_booked, r.guests_on_tour)}</div>
                         </div>
                       );
                     })}
                   </div>
                 );
               })}
-
-            <div style={{ ...secHead, marginTop: 28 }}>By tour</div>
-            {tourRows.length === 0 ? <div style={{ textAlign: "center", padding: 20, color: "#405060" }}>No tours with stats yet.</div> : (
-              <div style={{ overflowX: "auto", border: "1px solid #ffffff10", borderRadius: 12 }}>
-                <table style={{ borderCollapse: "separate", borderSpacing: 0, fontSize: 12, minWidth: "100%" }}>
-                  <thead>
-                    <tr>
-                      <th style={{ ...thBase, left: 0, zIndex: 3, background: "#141d2a", textAlign: "left", minWidth: 150 }}>Tour</th>
-                      {cols.map((cn, ci) => <th key={ci} style={thBase}>{cn}</th>)}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {tourRows.map((tr, ri) => (
-                      <tr key={ri}>
-                        <td style={{ ...tdBase, position: "sticky", left: 0, background: "#0d1520", zIndex: 2, textAlign: "left", minWidth: 150 }}>
-                          <div style={{ color: "#f0e6d3", fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 150 }}>{tr.name}</div>
-                          <div style={{ color: "#607080", fontSize: 10 }}>{fmtDate(tr.date)}</div>
-                        </td>
-                        {cols.map((cn, ci) => {
-                          const cell = tr.cells[cn];
-                          if (!cell || (cell.booked === 0 && cell.onTour === 0)) return <td key={ci} style={{ ...tdBase, color: "#304050" }}>—</td>;
-                          return (
-                            <td key={ci} style={tdBase}>
-                              <div style={{ color: "#c9a96e", fontWeight: 700 }}>{pct(cell.booked, cell.onTour)}</div>
-                              <div style={{ color: "#607080", fontSize: 10 }}>{cell.booked}/{cell.onTour}</div>
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
           </>
         )}
         <button onClick={onClose} style={{ width: "100%", marginTop: 24, padding: "13px", background: "transparent", border: "1px solid #ffffff20", borderRadius: 12, color: "#8090a0", fontSize: 14, cursor: "pointer" }}>Close</button>

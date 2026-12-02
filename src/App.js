@@ -1473,10 +1473,10 @@ function badgeCanonical(title, aliasMap) {
   return (a && a.trim()) ? a.trim() : (title || "").trim();
 }
 function reviewTier(n) {
-  if (n >= 1000) return "1,000+ reviews";
-  if (n >= 500) return "500+ reviews";
-  if (n >= 250) return "250+ reviews";
-  if (n >= 100) return "100+ reviews";
+  if (n >= 1000) return "1,000+ guests";
+  if (n >= 500) return "500+ guests";
+  if (n >= 250) return "250+ guests";
+  if (n >= 100) return "100+ guests";
   return null;
 }
 
@@ -1524,7 +1524,7 @@ function getExcursionBadge(title, tour, data) {
   let ratingMean = null, reviewCount = 0;
   if (guest && guest.count > 0) {
     ratingMean = guest.wsum / guest.weight;
-    reviewCount = guest.count;
+    reviewCount = guest.weight;
   } else {
     const rated = mine.filter(r => r.avg_rating != null && Number(r.avg_rating) > 0);
     if (rated.length) ratingMean = rated.reduce((a, r) => a + Number(r.avg_rating), 0) / rated.length;

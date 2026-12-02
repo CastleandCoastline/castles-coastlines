@@ -3064,13 +3064,14 @@ const TourReviewsPage = ({ tour, onClose }) => {
   reviews.forEach(r => {
     if (r.rating == null) return;
     const k = String(r.excursion_id);
-    if (!groups[k]) groups[k] = { key: k, title: titleById[k] || r.excursion_title || "Excursion", wsum: 0, weight: 0, count: 0, comments: [] };
+    if (!groups[k]) groups[k] = { key: k, title: titleById[k] || r.excursion_title || "Excursion", wsum: 0, weight: 0, count: 0, entries: [] };
     const ppl = (r.people != null && r.people > 0) ? r.people : 1;
     groups[k].wsum += Number(r.rating) * ppl;
     groups[k].weight += ppl;
     groups[k].count += 1;
-    if (r.comment && r.comment.trim()) groups[k].comments.push({ rating: r.rating, text: r.comment.trim(), ok: !!r.allow_marketing, who: r.guest_surname || "" });
+    groups[k].entries.push({ rating: r.rating, text: (r.comment && r.comment.trim()) ? r.comment.trim() : "", ok: !!r.allow_marketing, who: r.guest_surname || "", people: ppl });
   });
+  Object.values(groups).forEach(g => g.entries.sort((a, b) => (b.people - a.people) || (b.rating - a.rating)));
   const list = Object.values(groups).sort((a, b) => a.title.localeCompare(b.title));
 
   return (
@@ -3089,21 +3090,21 @@ const TourReviewsPage = ({ tour, onClose }) => {
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 15, fontWeight: 700, color: "#f0e6d3" }}>{g.title}</div>
-                  <div style={{ fontSize: 11, color: "#8090a0", marginTop: 2 }}>{g.count} review{g.count === 1 ? "" : "s"}</div>
+                  <div style={{ fontSize: 11, color: "#8090a0", marginTop: 2 }}>{g.count} review{g.count === 1 ? "" : "s"} · {g.weight} guest{g.weight === 1 ? "" : "s"}</div>
                 </div>
                 <div style={{ fontSize: 20, fontWeight: 700, color: "#c9a96e", flexShrink: 0 }}>★ {(g.wsum / g.weight).toFixed(1)}</div>
               </div>
-              {g.comments.length > 0 && (
+              {g.entries.length > 0 && (
                 <>
                   <button onClick={() => setOpen(o => ({ ...o, [g.key]: !o[g.key] }))}
                     style={{ marginTop: 10, width: "100%", textAlign: "left", background: "#0d1520", border: "1px solid #ffffff10", borderRadius: 8, padding: "8px 12px", color: "#c9a96e", fontSize: 12, cursor: "pointer" }}>
-                    {open[g.key] ? "▾" : "▸"} {g.comments.length} written review{g.comments.length === 1 ? "" : "s"}
+                    {open[g.key] ? "▾" : "▸"} See all {g.entries.length} review{g.entries.length === 1 ? "" : "s"}
                   </button>
-                  {open[g.key] && g.comments.map((cm, ci) => (
+                  {open[g.key] && g.entries.map((en, ci) => (
                     <div key={ci} style={{ borderTop: "1px solid #ffffff08", paddingTop: 8, marginTop: 8 }}>
-                      <div style={{ fontSize: 12, color: "#c9a96e", letterSpacing: 1, marginBottom: 2 }}>{"★".repeat(cm.rating)}{"☆".repeat(5 - cm.rating)}</div>
-                      <div style={{ fontSize: 13, color: "#d0c4b0", lineHeight: 1.5 }}>“{cm.text}”</div>
-                      <div style={{ fontSize: 11, color: "#506070", marginTop: 3 }}>— {cm.who || "guest"} · {cm.ok ? "ok to share publicly" : "private"}</div>
+                      <div style={{ fontSize: 12, color: "#c9a96e", letterSpacing: 1, marginBottom: 2 }}>{"★".repeat(en.rating)}{"☆".repeat(5 - en.rating)}</div>
+                      {en.text && <div style={{ fontSize: 13, color: "#d0c4b0", lineHeight: 1.5 }}>“{en.text}”</div>}
+                      <div style={{ fontSize: 11, color: "#506070", marginTop: 3 }}>— {en.who || "guest"} · {en.people} {en.people === 1 ? "guest" : "guests"}{en.text ? (en.ok ? " · ok to share" : " · private") : ""}</div>
                     </div>
                   ))}
                 </>

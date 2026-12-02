@@ -1312,7 +1312,8 @@ const ExcursionDayInline = ({ tour, dayLocation, guestName, dayIdx }) => {
     if (!rating) return;
     setReviewSaving(prev => ({ ...prev, [exc.id]: true }));
     try {
-      await saveReview(tour.id, exc, guestName, rating, reviewComment[exc.id] || "", !!reviewConsent[exc.id]);
+      const people = (myBooking(exc.id) && myBooking(exc.id).num_people) || 1;
+      await saveReview(tour.id, exc, guestName, rating, reviewComment[exc.id] || "", !!reviewConsent[exc.id], people);
       const rev = await loadMyReviews(tour.id, guestName);
       setMyReviews(rev);
       setReviewEditing(prev => ({ ...prev, [exc.id]: false }));
@@ -1486,7 +1487,7 @@ async function loadExcursionStatsAll() {
       supabase.from("excursion_aliases").select("raw_key, canonical_name"),
       supabase.from("tour_itineraries").select("tour_id, itinerary_name"),
       supabase.from("tours").select("id, start_date"),
-      supabase.from("excursion_reviews").select("excursion_title, rating"),
+      supabase.from("excursion_reviews").select("excursion_title, rating, people"),
     ]);
     const aliasMap = {};
     (ar.data || []).forEach(a => { if (a.raw_key) aliasMap[a.raw_key] = a.canonical_name || ""; });
@@ -1498,8 +1499,10 @@ async function loadExcursionStatsAll() {
     (rv.data || []).forEach(r => {
       if (r.rating == null) return;
       const k = badgeCanonical(r.excursion_title, aliasMap).toLowerCase();
-      if (!reviewAgg[k]) reviewAgg[k] = { sum: 0, count: 0 };
-      reviewAgg[k].sum += Number(r.rating);
+      if (!reviewAgg[k]) reviewAgg[k] = { wsum: 0, weight: 0, count: 0 };
+      const ppl = (r.people != null && r.people > 0) ? r.people : 1;
+      reviewAgg[k].wsum += Number(r.rating) * ppl;
+      reviewAgg[k].weight += ppl;
       reviewAgg[k].count += 1;
     });
     return { rows: sr.data || [], aliasMap, itinByTour, tourDate, reviewAgg };
@@ -1520,7 +1523,7 @@ function getExcursionBadge(title, tour, data) {
   const guest = reviewAgg[ck];
   let ratingMean = null, reviewCount = 0;
   if (guest && guest.count > 0) {
-    ratingMean = guest.sum / guest.count;
+    ratingMean = guest.wsum / guest.weight;
     reviewCount = guest.count;
   } else {
     const rated = mine.filter(r => r.avg_rating != null && Number(r.avg_rating) > 0);
@@ -1581,7 +1584,7 @@ async function loadMyReviews(tourId, guestName) {
   return map;
 }
 
-async function saveReview(tourId, exc, guestName, rating, comment, allowMarketing) {
+async function saveReview(tourId, exc, guestName, rating, comment, allowMarketing, people) {
   const surname = (guestName || "").trim().toLowerCase();
   const payload = {
     tour_id: tourId,
@@ -1591,6 +1594,7 @@ async function saveReview(tourId, exc, guestName, rating, comment, allowMarketin
     rating: rating,
     comment: (comment || "").trim() || null,
     allow_marketing: !!allowMarketing,
+    people: (people != null && people > 0) ? people : null,
     updated_at: new Date().toISOString(),
   };
   const { error } = await supabase.from("excursion_reviews").upsert(payload, { onConflict: "tour_id,excursion_id,guest_surname" });
@@ -1664,7 +1668,8 @@ const ExcursionsPage = ({ tour, guestName }) => {
     if (!rating) return;
     setReviewSaving(prev => ({ ...prev, [exc.id]: true }));
     try {
-      await saveReview(tour.id, exc, guestName, rating, reviewComment[exc.id] || "", !!reviewConsent[exc.id]);
+      const people = (myBooking(exc.id) && myBooking(exc.id).num_people) || 1;
+      await saveReview(tour.id, exc, guestName, rating, reviewComment[exc.id] || "", !!reviewConsent[exc.id], people);
       const rev = await loadMyReviews(tour.id, guestName);
       setMyReviews(rev);
       setReviewEditing(prev => ({ ...prev, [exc.id]: false }));
@@ -2867,11 +2872,11 @@ const ExcursionManager = ({ tour, onClose, onRefresh, showStatus }) => {
     try {
       const [exc, book] = await Promise.all([loadExcursions(tour.id), loadBookings(tour.id)]);
       setExcursions(exc); setBookings(book);
-      const rv = await supabase.from("excursion_reviews").select("excursion_id, rating").eq("tour_id", tour.id);
+      const rv = await supabase.from("excursion_reviews").select("excursion_id, rating, people").eq("tour_id", tour.id);
       const agg = {};
-      ((rv && rv.data) || []).forEach(r => { if (r.rating == null) return; const k = String(r.excursion_id); if (!agg[k]) agg[k] = { sum: 0, count: 0 }; agg[k].sum += Number(r.rating); agg[k].count += 1; });
+      ((rv && rv.data) || []).forEach(r => { if (r.rating == null) return; const k = String(r.excursion_id); const ppl = (r.people != null && r.people > 0) ? r.people : 1; if (!agg[k]) agg[k] = { wsum: 0, weight: 0, count: 0 }; agg[k].wsum += Number(r.rating) * ppl; agg[k].weight += ppl; agg[k].count += 1; });
       const lr = {};
-      Object.keys(agg).forEach(k => { lr[k] = { avg: agg[k].sum / agg[k].count, count: agg[k].count }; });
+      Object.keys(agg).forEach(k => { lr[k] = { avg: agg[k].wsum / agg[k].weight, count: agg[k].count }; });
       setLiveRatings(lr);
     } catch (e) { console.error(e); }
     setLoading(false);
@@ -3039,6 +3044,7 @@ const TourReviewsPage = ({ tour, onClose }) => {
   const [excs, setExcs] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [open, setOpen] = useState({});
   useEffect(() => {
     (async () => {
       try {
@@ -3058,13 +3064,14 @@ const TourReviewsPage = ({ tour, onClose }) => {
   reviews.forEach(r => {
     if (r.rating == null) return;
     const k = String(r.excursion_id);
-    if (!groups[k]) groups[k] = { title: titleById[k] || r.excursion_title || "Excursion", sum: 0, count: 0, comments: [] };
-    groups[k].sum += Number(r.rating); groups[k].count += 1;
-    if (r.comment && r.comment.trim()) groups[k].comments.push({ text: r.comment.trim(), ok: !!r.allow_marketing, who: r.guest_surname || "" });
+    if (!groups[k]) groups[k] = { key: k, title: titleById[k] || r.excursion_title || "Excursion", wsum: 0, weight: 0, count: 0, comments: [] };
+    const ppl = (r.people != null && r.people > 0) ? r.people : 1;
+    groups[k].wsum += Number(r.rating) * ppl;
+    groups[k].weight += ppl;
+    groups[k].count += 1;
+    if (r.comment && r.comment.trim()) groups[k].comments.push({ rating: r.rating, text: r.comment.trim(), ok: !!r.allow_marketing, who: r.guest_surname || "" });
   });
   const list = Object.values(groups).sort((a, b) => a.title.localeCompare(b.title));
-  const overallN = list.reduce((a, g) => a + g.count, 0);
-  const overallAvg = overallN ? (list.reduce((a, g) => a + g.sum, 0) / overallN) : 0;
 
   return (
     <div style={{ position: "fixed", inset: 0, background: "#0d1520", zIndex: 1000, overflowY: "auto" }}>
@@ -3077,29 +3084,32 @@ const TourReviewsPage = ({ tour, onClose }) => {
 
         {loading ? <div style={{ textAlign: "center", padding: 40, color: "#607080" }}>Loading…</div>
           : list.length === 0 ? <div style={{ textAlign: "center", padding: 40, color: "#405060" }}>No reviews yet for this tour.</div>
-          : (
-          <>
-            <div style={{ background: "#1a2332", borderRadius: 14, border: "1px solid #c9a96e30", padding: "14px 18px", marginBottom: 16 }}>
-              <div style={{ fontSize: 24, fontWeight: 700, color: "#c9a96e" }}>★ {overallAvg.toFixed(1)}</div>
-              <div style={{ fontSize: 12, color: "#8090a0" }}>{overallN} review{overallN === 1 ? "" : "s"} across {list.length} excursion{list.length === 1 ? "" : "s"}</div>
-            </div>
-            {list.map((g, gi) => (
-              <div key={gi} style={{ background: "#1a2332", borderRadius: 14, border: "1px solid #ffffff10", padding: "16px 18px", marginBottom: 14 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, marginBottom: 8 }}>
+          : list.map(g => (
+            <div key={g.key} style={{ background: "#1a2332", borderRadius: 14, border: "1px solid #ffffff10", padding: "14px 16px", marginBottom: 12 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 15, fontWeight: 700, color: "#f0e6d3" }}>{g.title}</div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: "#c9a96e", flexShrink: 0 }}>★ {(g.sum / g.count).toFixed(1)}</div>
+                  <div style={{ fontSize: 11, color: "#8090a0", marginTop: 2 }}>{g.count} review{g.count === 1 ? "" : "s"}</div>
                 </div>
-                <div style={{ fontSize: 11, color: "#8090a0", marginBottom: g.comments.length ? 10 : 0 }}>{g.count} review{g.count === 1 ? "" : "s"}</div>
-                {g.comments.map((cm, ci) => (
-                  <div key={ci} style={{ borderTop: "1px solid #ffffff08", paddingTop: 8, marginTop: 8 }}>
-                    <div style={{ fontSize: 13, color: "#d0c4b0", lineHeight: 1.5 }}>“{cm.text}”</div>
-                    <div style={{ fontSize: 11, color: "#506070", marginTop: 3 }}>— {cm.who || "guest"} · {cm.ok ? "ok to share publicly" : "private"}</div>
-                  </div>
-                ))}
+                <div style={{ fontSize: 20, fontWeight: 700, color: "#c9a96e", flexShrink: 0 }}>★ {(g.wsum / g.weight).toFixed(1)}</div>
               </div>
-            ))}
-          </>
-        )}
+              {g.comments.length > 0 && (
+                <>
+                  <button onClick={() => setOpen(o => ({ ...o, [g.key]: !o[g.key] }))}
+                    style={{ marginTop: 10, width: "100%", textAlign: "left", background: "#0d1520", border: "1px solid #ffffff10", borderRadius: 8, padding: "8px 12px", color: "#c9a96e", fontSize: 12, cursor: "pointer" }}>
+                    {open[g.key] ? "▾" : "▸"} {g.comments.length} written review{g.comments.length === 1 ? "" : "s"}
+                  </button>
+                  {open[g.key] && g.comments.map((cm, ci) => (
+                    <div key={ci} style={{ borderTop: "1px solid #ffffff08", paddingTop: 8, marginTop: 8 }}>
+                      <div style={{ fontSize: 12, color: "#c9a96e", letterSpacing: 1, marginBottom: 2 }}>{"★".repeat(cm.rating)}{"☆".repeat(5 - cm.rating)}</div>
+                      <div style={{ fontSize: 13, color: "#d0c4b0", lineHeight: 1.5 }}>“{cm.text}”</div>
+                      <div style={{ fontSize: 11, color: "#506070", marginTop: 3 }}>— {cm.who || "guest"} · {cm.ok ? "ok to share publicly" : "private"}</div>
+                    </div>
+                  ))}
+                </>
+              )}
+            </div>
+          ))}
         <button onClick={onClose} style={{ width: "100%", marginTop: 10, padding: "13px", background: "transparent", border: "1px solid #ffffff20", borderRadius: 12, color: "#8090a0", fontSize: 14, cursor: "pointer" }}>Close</button>
       </div>
     </div>
@@ -3187,8 +3197,10 @@ const StatsPage = ({ tours, onClose }) => {
   reviews.forEach(rv => {
     if (rv.rating == null) return;
     const gk = canonicalOf(rv.excursion_title).toLowerCase();
-    if (!reviewByName[gk]) reviewByName[gk] = { sum: 0, count: 0, comments: [] };
-    reviewByName[gk].sum += Number(rv.rating);
+    if (!reviewByName[gk]) reviewByName[gk] = { wsum: 0, weight: 0, count: 0, comments: [] };
+    const ppl = (rv.people != null && rv.people > 0) ? rv.people : 1;
+    reviewByName[gk].wsum += Number(rv.rating) * ppl;
+    reviewByName[gk].weight += ppl;
     reviewByName[gk].count += 1;
     if (rv.comment && rv.comment.trim()) reviewByName[gk].comments.push({ text: rv.comment.trim(), ok: !!rv.allow_marketing, who: rv.guest_surname || "" });
   });
@@ -3380,7 +3392,7 @@ const StatsPage = ({ tours, onClose }) => {
                     <div style={{ fontSize: 11, color: "#8090a0", marginBottom: 12 }}>Overall — {g.booked} of {g.onTour} guests across {entries.length} tour{entries.length === 1 ? "" : "s"}{g.srcN > 1 ? " · " + g.srcN + " names merged" : ""}</div>
                     {(() => { const rv = reviewByName[g.name.toLowerCase()]; if (!rv || !rv.count) return null; return (
                       <div style={{ background: "#0d1520", border: "1px solid #c9a96e25", borderRadius: 10, padding: "10px 12px", marginBottom: 12 }}>
-                        <div style={{ fontSize: 14, color: "#c9a96e", fontWeight: 700 }}>★ {(rv.sum / rv.count).toFixed(1)} · {rv.count} review{rv.count === 1 ? "" : "s"}</div>
+                        <div style={{ fontSize: 14, color: "#c9a96e", fontWeight: 700 }}>★ {(rv.wsum / rv.weight).toFixed(1)} · {rv.count} review{rv.count === 1 ? "" : "s"}</div>
                         {rv.comments.map((cm, ci) => (
                           <div key={ci} style={{ fontSize: 12, color: "#8090a0", marginTop: 7, lineHeight: 1.5 }}>“{cm.text}” <span style={{ color: "#506070" }}>— {cm.who || "guest"} · {cm.ok ? "ok to share" : "private"}</span></div>
                         ))}

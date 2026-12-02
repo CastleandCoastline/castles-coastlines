@@ -1495,6 +1495,32 @@ function getExcursionBadge(title, tour, data) {
   return chosen.text;
 }
 
+async function loadMyReviews(tourId, guestName) {
+  const surname = (guestName || "").trim().toLowerCase();
+  if (!surname) return {};
+  const { data, error } = await supabase.from("excursion_reviews").select("*").eq("tour_id", tourId).eq("guest_surname", surname);
+  if (error) { console.error(error); return {}; }
+  const map = {};
+  (data || []).forEach(r => { map[String(r.excursion_id)] = r; });
+  return map;
+}
+
+async function saveReview(tourId, exc, guestName, rating, comment, allowMarketing) {
+  const surname = (guestName || "").trim().toLowerCase();
+  const payload = {
+    tour_id: tourId,
+    excursion_id: String(exc.id),
+    excursion_title: exc.title || "",
+    guest_surname: surname,
+    rating: rating,
+    comment: (comment || "").trim() || null,
+    allow_marketing: !!allowMarketing,
+    updated_at: new Date().toISOString(),
+  };
+  const { error } = await supabase.from("excursion_reviews").upsert(payload, { onConflict: "tour_id,excursion_id,guest_surname" });
+  if (error) throw error;
+}
+
 const ExcursionsPage = ({ tour, guestName }) => {
   const [excursions, setExcursions] = useState([]);
   const [bookings, setBookings] = useState([]);
@@ -1508,6 +1534,12 @@ const ExcursionsPage = ({ tour, guestName }) => {
   const [, setSubmitted] = useState({});
   const [statsByTitle, setStatsByTitle] = useState({});
   const [error, setError] = useState("");
+  const [myReviews, setMyReviews] = useState({});
+  const [reviewStars, setReviewStars] = useState({});
+  const [reviewComment, setReviewComment] = useState({});
+  const [reviewConsent, setReviewConsent] = useState({});
+  const [reviewSaving, setReviewSaving] = useState({});
+  const [reviewEditing, setReviewEditing] = useState({});
 
   const fetchData = async () => {
     setLoading(true);
@@ -1517,6 +1549,7 @@ const ExcursionsPage = ({ tour, guestName }) => {
       setBookings(book);
       const statsMap = await loadExcursionStatsAll();
       setStatsByTitle(statsMap);
+      if (guestName) { const rev = await loadMyReviews(tour.id, guestName); setMyReviews(rev); }
     } catch (e) { console.error(e); }
     setLoading(false);
   };
@@ -1549,6 +1582,63 @@ const ExcursionsPage = ({ tour, guestName }) => {
       <div>No optional excursions for this tour yet — check back soon!</div>
     </div>
   );
+
+  const handleSaveReview = async (exc) => {
+    const rating = reviewStars[exc.id];
+    if (!rating) return;
+    setReviewSaving(prev => ({ ...prev, [exc.id]: true }));
+    try {
+      await saveReview(tour.id, exc, guestName, rating, reviewComment[exc.id] || "", !!reviewConsent[exc.id]);
+      const rev = await loadMyReviews(tour.id, guestName);
+      setMyReviews(rev);
+      setReviewEditing(prev => ({ ...prev, [exc.id]: false }));
+      const statsMap = await loadExcursionStatsAll();
+      setStatsByTitle(statsMap);
+    } catch (e) { console.error(e); window.alert("Couldn't save your review — please try again."); }
+    setReviewSaving(prev => ({ ...prev, [exc.id]: false }));
+  };
+
+  const renderReview = (exc) => {
+    const existing = myReviews[String(exc.id)];
+    const editing = reviewEditing[exc.id];
+    if (existing && !editing) {
+      return (
+        <div style={{ background: "#0d1520", border: "1px solid #c9a96e30", borderRadius: 10, padding: "10px 14px" }}>
+          <div style={{ fontSize: 11, color: "#c9a96e", letterSpacing: 1, textTransform: "uppercase", marginBottom: 4 }}>Your review</div>
+          <div style={{ fontSize: 16, color: "#c9a96e", letterSpacing: 2 }}>{"★".repeat(existing.rating)}{"☆".repeat(5 - existing.rating)}</div>
+          {existing.comment && <div style={{ fontSize: 13, color: "#8090a0", marginTop: 4, lineHeight: 1.5 }}>“{existing.comment}”</div>}
+          <button onClick={() => { setReviewStars({ ...reviewStars, [exc.id]: existing.rating }); setReviewComment({ ...reviewComment, [exc.id]: existing.comment || "" }); setReviewConsent({ ...reviewConsent, [exc.id]: !!existing.allow_marketing }); setReviewEditing({ ...reviewEditing, [exc.id]: true }); }}
+            style={{ marginTop: 8, background: "none", border: "none", color: "#607080", fontSize: 12, cursor: "pointer", textDecoration: "underline", padding: 0 }}>Edit your review</button>
+        </div>
+      );
+    }
+    const stars = reviewStars[exc.id] || 0;
+    return (
+      <div style={{ background: "#0d1520", border: "1px solid #c9a96e30", borderRadius: 10, padding: "12px 14px" }}>
+        <div style={{ fontSize: 12, color: "#c9a96e", fontWeight: 600, marginBottom: 8 }}>How was it? Leave a rating</div>
+        <div style={{ display: "flex", gap: 4, marginBottom: stars > 0 ? 12 : 0 }}>
+          {[1, 2, 3, 4, 5].map(nStar => (
+            <button key={nStar} onClick={() => setReviewStars({ ...reviewStars, [exc.id]: nStar })}
+              style={{ background: "none", border: "none", fontSize: 30, lineHeight: 1, cursor: "pointer", color: nStar <= stars ? "#c9a96e" : "#39465a", padding: "0 2px" }}>★</button>
+          ))}
+        </div>
+        {stars > 0 && (
+          <>
+            <textarea value={reviewComment[exc.id] || ""} onChange={e => setReviewComment({ ...reviewComment, [exc.id]: e.target.value })} placeholder="Add a comment (optional)" rows={3}
+              style={{ width: "100%", background: "#1a2332", border: "1px solid #ffffff20", borderRadius: 8, padding: "8px 10px", color: "#f0e6d3", fontSize: 14, outline: "none", boxSizing: "border-box", resize: "vertical", marginBottom: 10, fontFamily: "inherit" }} />
+            <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginBottom: 12, cursor: "pointer" }}>
+              <input type="checkbox" checked={!!reviewConsent[exc.id]} onChange={e => setReviewConsent({ ...reviewConsent, [exc.id]: e.target.checked })} style={{ marginTop: 3, flexShrink: 0 }} />
+              <span style={{ fontSize: 11, color: "#8090a0", lineHeight: 1.4 }}>Happy for Castle &amp; Coastline to share this review publicly</span>
+            </label>
+            <button onClick={() => handleSaveReview(exc)} disabled={!!reviewSaving[exc.id]}
+              style={{ width: "100%", padding: "10px", background: reviewSaving[exc.id] ? "#806040" : "linear-gradient(135deg,#c9a96e,#a07840)", border: "none", borderRadius: 10, color: "#1a1a2e", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>
+              {reviewSaving[exc.id] ? "Saving…" : (existing ? "Update review" : "Submit review")}
+            </button>
+          </>
+        )}
+      </div>
+    );
+  };
 
   const totalSelected = excursions.reduce((sum, exc) => {
     const b = myBooking(exc.id);
@@ -1595,22 +1685,25 @@ const ExcursionsPage = ({ tour, guestName }) => {
 
               {(() => {
                 const deadlinePassed = isDeadlinePassed(exc.deadline);
-                if (booked) return (
+                if (booked) {
+                  const happened = isDeadlinePassed(exc.date);
+                  return (
                   <div>
                     <div style={{ background: "rgba(106,191,106,0.1)", border: "1px solid rgba(106,191,106,0.3)", borderRadius: 10, padding: "10px 14px", marginBottom: 8 }}>
                       <div style={{ fontSize: 13, color: "#6abf6a", fontWeight: 600, marginBottom: 2 }}>✓ Booked — {booked.guest_names}</div>
                       <div style={{ fontSize: 12, color: "#506070" }}>{booked.num_people} {booked.num_people === 1 ? "person" : "people"} · {booked.payment_method} · £{booked.num_people * exc.price}</div>
                     </div>
-                    {!deadlinePassed ? (
+                    {happened ? renderReview(exc) : (!deadlinePassed ? (
                       <button onClick={async () => { if (window.confirm("Remove your booking for this excursion?")) { try { await deleteBooking(booked.id); fetchData(); } catch(e) { console.error(e); } } }}
                         style={{ width: "100%", padding: "9px", background: "#ff444415", border: "1px solid #ff444430", borderRadius: 10, color: "#ff6666", fontSize: 13, cursor: "pointer" }}>
                         Cancel booking
                       </button>
                     ) : (
                       <div style={{ fontSize: 11, color: "#506070", textAlign: "center", padding: "6px 0" }}>Booking deadline passed — contact your guide to make changes</div>
-                    )}
+                    ))}
                   </div>
-                );
+                  );
+                }
                 if (deadlinePassed) return (
                   <div style={{ background: "#ffffff08", borderRadius: 10, padding: "10px 14px", textAlign: "center" }}>
                     <div style={{ fontSize: 12, color: "#506070" }}>Booking deadline has passed</div>

@@ -1233,6 +1233,12 @@ const ExcursionDayInline = ({ tour, dayLocation, guestName, dayIdx }) => {
   const [booking, setBooking] = useState(null);
   const [guestNames, setGuestNames] = useState(guestName || "");
   useEffect(() => { setGuestNames(guestName || ""); }, [guestName]);
+  const [myReviews, setMyReviews] = useState({});
+  const [reviewStars, setReviewStars] = useState({});
+  const [reviewComment, setReviewComment] = useState({});
+  const [reviewConsent, setReviewConsent] = useState({});
+  const [reviewSaving, setReviewSaving] = useState({});
+  const [reviewEditing, setReviewEditing] = useState({});
   const [numPeople, setNumPeople] = useState(1);
   const [paymentMethod, setPaymentMethod] = useState("Credit Card");
   const [submitting, setSubmitting] = useState(false);
@@ -1278,6 +1284,7 @@ const ExcursionDayInline = ({ tour, dayLocation, guestName, dayIdx }) => {
       });
       setExcursions(relevant);
       setBookings(book);
+      if (guestName) { const rev = await loadMyReviews(tour.id, guestName); setMyReviews(rev); }
     } catch(e) { console.error(e); }
   };
 
@@ -1298,6 +1305,61 @@ const ExcursionDayInline = ({ tour, dayLocation, guestName, dayIdx }) => {
       fetchData();
     } catch(e) { setError("Failed — please try again"); }
     setSubmitting(false);
+  };
+
+  const handleSaveReview = async (exc) => {
+    const rating = reviewStars[exc.id];
+    if (!rating) return;
+    setReviewSaving(prev => ({ ...prev, [exc.id]: true }));
+    try {
+      await saveReview(tour.id, exc, guestName, rating, reviewComment[exc.id] || "", !!reviewConsent[exc.id]);
+      const rev = await loadMyReviews(tour.id, guestName);
+      setMyReviews(rev);
+      setReviewEditing(prev => ({ ...prev, [exc.id]: false }));
+    } catch (e) { console.error(e); window.alert("Couldn't save your review — please try again."); }
+    setReviewSaving(prev => ({ ...prev, [exc.id]: false }));
+  };
+
+  const renderReview = (exc) => {
+    const existing = myReviews[String(exc.id)];
+    const editing = reviewEditing[exc.id];
+    if (existing && !editing) {
+      return (
+        <div style={{ background: "#0d1520", border: "1px solid #c9a96e30", borderRadius: 10, padding: "10px 14px" }}>
+          <div style={{ fontSize: 11, color: "#c9a96e", letterSpacing: 1, textTransform: "uppercase", marginBottom: 4 }}>Your review</div>
+          <div style={{ fontSize: 16, color: "#c9a96e", letterSpacing: 2 }}>{"★".repeat(existing.rating)}{"☆".repeat(5 - existing.rating)}</div>
+          {existing.comment && <div style={{ fontSize: 13, color: "#8090a0", marginTop: 4, lineHeight: 1.5 }}>“{existing.comment}”</div>}
+          <button onClick={() => { setReviewStars({ ...reviewStars, [exc.id]: existing.rating }); setReviewComment({ ...reviewComment, [exc.id]: existing.comment || "" }); setReviewConsent({ ...reviewConsent, [exc.id]: !!existing.allow_marketing }); setReviewEditing({ ...reviewEditing, [exc.id]: true }); }}
+            style={{ marginTop: 8, background: "none", border: "none", color: "#607080", fontSize: 12, cursor: "pointer", textDecoration: "underline", padding: 0 }}>Edit your review</button>
+        </div>
+      );
+    }
+    const stars = reviewStars[exc.id] || 0;
+    return (
+      <div style={{ background: "#0d1520", border: "1px solid #c9a96e30", borderRadius: 10, padding: "12px 14px" }}>
+        <div style={{ fontSize: 12, color: "#c9a96e", fontWeight: 600, marginBottom: 8 }}>How was it? Leave a rating</div>
+        <div style={{ display: "flex", gap: 4, marginBottom: stars > 0 ? 12 : 0 }}>
+          {[1, 2, 3, 4, 5].map(nStar => (
+            <button key={nStar} onClick={() => setReviewStars({ ...reviewStars, [exc.id]: nStar })}
+              style={{ background: "none", border: "none", fontSize: 30, lineHeight: 1, cursor: "pointer", color: nStar <= stars ? "#c9a96e" : "#39465a", padding: "0 2px" }}>★</button>
+          ))}
+        </div>
+        {stars > 0 && (
+          <>
+            <textarea value={reviewComment[exc.id] || ""} onChange={e => setReviewComment({ ...reviewComment, [exc.id]: e.target.value })} placeholder="Add a comment (optional)" rows={3}
+              style={{ width: "100%", background: "#1a2332", border: "1px solid #ffffff20", borderRadius: 8, padding: "8px 10px", color: "#f0e6d3", fontSize: 14, outline: "none", boxSizing: "border-box", resize: "vertical", marginBottom: 10, fontFamily: "inherit" }} />
+            <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginBottom: 12, cursor: "pointer" }}>
+              <input type="checkbox" checked={!!reviewConsent[exc.id]} onChange={e => setReviewConsent({ ...reviewConsent, [exc.id]: e.target.checked })} style={{ marginTop: 3, flexShrink: 0 }} />
+              <span style={{ fontSize: 11, color: "#8090a0", lineHeight: 1.4 }}>Happy for Castle &amp; Coastline to share this review publicly</span>
+            </label>
+            <button onClick={() => handleSaveReview(exc)} disabled={!!reviewSaving[exc.id]}
+              style={{ width: "100%", padding: "10px", background: reviewSaving[exc.id] ? "#806040" : "linear-gradient(135deg,#c9a96e,#a07840)", border: "none", borderRadius: 10, color: "#1a1a2e", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>
+              {reviewSaving[exc.id] ? "Saving…" : (existing ? "Update review" : "Submit review")}
+            </button>
+          </>
+        )}
+      </div>
+    );
   };
 
   if (excursions.length === 0) return null;
@@ -1337,6 +1399,7 @@ const ExcursionDayInline = ({ tour, dayLocation, guestName, dayIdx }) => {
                     Cancel booking
                   </button>
                 )}
+                {isDeadlinePassed(exc.date) && <div style={{ marginTop: 8 }}>{renderReview(exc)}</div>}
               </div>
             ) : deadlinePassed ? (
               <div style={{ fontSize: 12, color: "#506070", textAlign: "center", padding: "6px 0" }}>Booking deadline has passed</div>
@@ -2778,6 +2841,7 @@ const ExcursionManager = ({ tour, onClose, onRefresh, showStatus }) => {
   const [bookedByExc, setBookedByExc] = useState({});
   const [ratingByExc, setRatingByExc] = useState({});
   const [statsSaving, setStatsSaving] = useState(false);
+  const [liveRatings, setLiveRatings] = useState({});
   useEffect(() => {
     (async () => {
       try {
@@ -2803,6 +2867,12 @@ const ExcursionManager = ({ tour, onClose, onRefresh, showStatus }) => {
     try {
       const [exc, book] = await Promise.all([loadExcursions(tour.id), loadBookings(tour.id)]);
       setExcursions(exc); setBookings(book);
+      const rv = await supabase.from("excursion_reviews").select("excursion_id, rating").eq("tour_id", tour.id);
+      const agg = {};
+      ((rv && rv.data) || []).forEach(r => { if (r.rating == null) return; const k = String(r.excursion_id); if (!agg[k]) agg[k] = { sum: 0, count: 0 }; agg[k].sum += Number(r.rating); agg[k].count += 1; });
+      const lr = {};
+      Object.keys(agg).forEach(k => { lr[k] = { avg: agg[k].sum / agg[k].count, count: agg[k].count }; });
+      setLiveRatings(lr);
     } catch (e) { console.error(e); }
     setLoading(false);
   };
@@ -2893,6 +2963,7 @@ const ExcursionManager = ({ tour, onClose, onRefresh, showStatus }) => {
                   style={{ width: 72, flexShrink: 0, background: "#1a2332", border: "1px solid #ffffff20", borderRadius: 8, padding: "7px 8px", color: "#c9a96e", fontSize: 13, outline: "none", textAlign: "center", boxSizing: "border-box" }} />
                 <input type="number" min={0} max={5} step={0.1} value={ratingByExc[String(ex.id)] || ""} onChange={ev => setRatingByExc({ ...ratingByExc, [String(ex.id)]: ev.target.value })} placeholder="★/5"
                   style={{ width: 64, flexShrink: 0, background: "#1a2332", border: "1px solid #ffffff20", borderRadius: 8, padding: "7px 8px", color: "#c9a96e", fontSize: 13, outline: "none", textAlign: "center", boxSizing: "border-box" }} />
+                {liveRatings[String(ex.id)] && <div style={{ fontSize: 11, color: "#6abf6a", flexShrink: 0, minWidth: 46, textAlign: "right", lineHeight: 1.2 }}>live<br/>★ {liveRatings[String(ex.id)].avg.toFixed(1)}</div>}
               </div>
             ))}
             <button onClick={handleSaveStats} disabled={statsSaving}
@@ -2964,6 +3035,77 @@ const ExcursionManager = ({ tour, onClose, onRefresh, showStatus }) => {
 };
 
 // ── Excursion Library (Manage Content) ───────────────────────────────────────
+const TourReviewsPage = ({ tour, onClose }) => {
+  const [excs, setExcs] = useState([]);
+  const [reviews, setReviews] = useState([]);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    (async () => {
+      try {
+        const ex = await loadExcursions(tour.id);
+        const rv = await supabase.from("excursion_reviews").select("*").eq("tour_id", tour.id);
+        setExcs(ex || []);
+        setReviews((rv && rv.data) || []);
+      } catch (e) { console.error(e); }
+      setLoading(false);
+    })();
+  }, []);
+
+  const titleById = {};
+  excs.forEach(e => { titleById[String(e.id)] = e.title; });
+
+  const groups = {};
+  reviews.forEach(r => {
+    if (r.rating == null) return;
+    const k = String(r.excursion_id);
+    if (!groups[k]) groups[k] = { title: titleById[k] || r.excursion_title || "Excursion", sum: 0, count: 0, comments: [] };
+    groups[k].sum += Number(r.rating); groups[k].count += 1;
+    if (r.comment && r.comment.trim()) groups[k].comments.push({ text: r.comment.trim(), ok: !!r.allow_marketing, who: r.guest_surname || "" });
+  });
+  const list = Object.values(groups).sort((a, b) => a.title.localeCompare(b.title));
+  const overallN = list.reduce((a, g) => a + g.count, 0);
+  const overallAvg = overallN ? (list.reduce((a, g) => a + g.sum, 0) / overallN) : 0;
+
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "#0d1520", zIndex: 1000, overflowY: "auto" }}>
+      <div style={{ maxWidth: 760, margin: "0 auto", padding: "24px 16px 60px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+          <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 22, color: "#f0e6d3" }}>Reviews</div>
+          <button onClick={onClose} style={{ background: "none", border: "none", color: "#607080", fontSize: 26, cursor: "pointer" }}>×</button>
+        </div>
+        <div style={{ fontSize: 12, color: "#607080", marginBottom: 18 }}>{tour.name} · guest ratings for this tour</div>
+
+        {loading ? <div style={{ textAlign: "center", padding: 40, color: "#607080" }}>Loading…</div>
+          : list.length === 0 ? <div style={{ textAlign: "center", padding: 40, color: "#405060" }}>No reviews yet for this tour.</div>
+          : (
+          <>
+            <div style={{ background: "#1a2332", borderRadius: 14, border: "1px solid #c9a96e30", padding: "14px 18px", marginBottom: 16 }}>
+              <div style={{ fontSize: 24, fontWeight: 700, color: "#c9a96e" }}>★ {overallAvg.toFixed(1)}</div>
+              <div style={{ fontSize: 12, color: "#8090a0" }}>{overallN} review{overallN === 1 ? "" : "s"} across {list.length} excursion{list.length === 1 ? "" : "s"}</div>
+            </div>
+            {list.map((g, gi) => (
+              <div key={gi} style={{ background: "#1a2332", borderRadius: 14, border: "1px solid #ffffff10", padding: "16px 18px", marginBottom: 14 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, marginBottom: 8 }}>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: "#f0e6d3" }}>{g.title}</div>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: "#c9a96e", flexShrink: 0 }}>★ {(g.sum / g.count).toFixed(1)}</div>
+                </div>
+                <div style={{ fontSize: 11, color: "#8090a0", marginBottom: g.comments.length ? 10 : 0 }}>{g.count} review{g.count === 1 ? "" : "s"}</div>
+                {g.comments.map((cm, ci) => (
+                  <div key={ci} style={{ borderTop: "1px solid #ffffff08", paddingTop: 8, marginTop: 8 }}>
+                    <div style={{ fontSize: 13, color: "#d0c4b0", lineHeight: 1.5 }}>“{cm.text}”</div>
+                    <div style={{ fontSize: 11, color: "#506070", marginTop: 3 }}>— {cm.who || "guest"} · {cm.ok ? "ok to share publicly" : "private"}</div>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </>
+        )}
+        <button onClick={onClose} style={{ width: "100%", marginTop: 10, padding: "13px", background: "transparent", border: "1px solid #ffffff20", borderRadius: 12, color: "#8090a0", fontSize: 14, cursor: "pointer" }}>Close</button>
+      </div>
+    </div>
+  );
+};
+
 const StatsPage = ({ tours, onClose }) => {
   const [rows, setRows] = useState([]);
   const [aliases, setAliases] = useState([]);
@@ -3408,6 +3550,7 @@ const GuideDashboard = ({ tours, onLogout, onRefresh, onViewTour }) => {
   const [showExcursions, setShowExcursions] = useState(false);
   const [showLibrary, setShowLibrary] = useState(false);
   const [showStats, setShowStats] = useState(false);
+  const [showReviews, setShowReviews] = useState(false);
   const [saving, setSaving] = useState(false);
   const [announcementDraft, setAnnouncementDraft] = useState("");
   const [announcementSaved, setAnnouncementSaved] = useState(false);
@@ -3493,6 +3636,7 @@ const GuideDashboard = ({ tours, onLogout, onRefresh, onViewTour }) => {
           <button onClick={() => setShowSeating(true)} style={{ padding: "13px", background: "#1a2332", border: "1px solid #c9a96e40", borderRadius: 12, color: "#c9a96e", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Seating Plan 🚌</button>
           <button onClick={() => setShowExcursions(true)} style={{ padding: "13px", background: "#1a2332", border: "1px solid #c9a96e40", borderRadius: 12, color: "#c9a96e", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Excursions 🎭</button>
           <button onClick={() => setShowStats(true)} style={{ padding: "13px", background: "#1a2332", border: "1px solid #c9a96e40", borderRadius: 12, color: "#c9a96e", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Stats 📊</button>
+          <button onClick={() => setShowReviews(true)} style={{ padding: "13px", background: "#1a2332", border: "1px solid #c9a96e40", borderRadius: 12, color: "#c9a96e", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Reviews ⭐</button>
         </div>
         {/* Day override */}
         <div style={{ background: "#1a2332", borderRadius: 14, padding: "14px 18px", marginBottom: 16, border: "1px solid #ffffff10" }}>
@@ -3601,6 +3745,7 @@ const GuideDashboard = ({ tours, onLogout, onRefresh, onViewTour }) => {
       {showExcursions && <ExcursionManager tour={tour} onClose={() => setShowExcursions(false)} onRefresh={onRefresh} showStatus={showStatus} />}
       {showLibrary && <ExcursionLibrary onClose={() => setShowLibrary(false)} showStatus={showStatus} />}
       {showStats && <StatsPage tours={tours} onClose={() => setShowStats(false)} />}
+      {showReviews && <TourReviewsPage tour={tour} onClose={() => setShowReviews(false)} />}
       {showDuplicate && tour && <DuplicateTourModal tour={tour} onSave={handleDuplicate} onClose={() => setShowDuplicate(false)} saving={saving} />}
     </div>
   );

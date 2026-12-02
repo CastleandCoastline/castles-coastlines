@@ -203,17 +203,28 @@ async function duplicateTour(sourceTour, newName, newPassword, newStartDate) {
   return newTourId;
 }
 
+function parseAppDate(s) {
+  if (!s) return null;
+  let d = new Date(s);               // ISO (yyyy-mm-dd) from the date picker
+  if (!isNaN(d)) return d;
+  d = new Date(`${s} ${new Date().getFullYear()}`); // legacy free text like "17 May"
+  if (!isNaN(d)) return d;
+  return null;
+}
+
+function fmtNiceDate(s) {
+  if (!s) return "";
+  const d = parseAppDate(s);
+  if (!d) return s;
+  return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
+
 function isDeadlinePassed(deadline) {
-  if (!deadline) return false;
-  // Parse deadline like "17 May" or "17 May 2025"
-  try {
-    const year = new Date().getFullYear();
-    const d = new Date(`${deadline} ${year}`);
-    if (isNaN(d)) return false;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return d < today;
-  } catch (e) { return false; }
+  const d = parseAppDate(deadline);
+  if (!d) return false;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return d < today;
 }
 
 async function loadExcursions(tourId) {
@@ -1147,11 +1158,11 @@ const ExcursionEditor = ({ excursion, tourId, onSave, onClose, saving }) => {
         </div>
         <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
           <div style={{ flex: 1 }}>{inp("Price (£)", e.price, v => setE({...e, price: v}), "e.g. 95", "number")}</div>
-          <div style={{ flex: 1 }}>{inp("Date", e.date, v => setE({...e, date: v}), "e.g. Thu 21 May")}</div>
+          <div style={{ flex: 1 }}>{inp("Date", e.date, v => setE({...e, date: v}), "", "date")}</div>
         </div>
         <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
           <div style={{ flex: 1 }}>{inp("Location", e.location, v => setE({...e, location: v}), "e.g. Edinburgh")}</div>
-          <div style={{ flex: 1 }}>{inp("Booking Deadline", e.deadline, v => setE({...e, deadline: v}), "e.g. 17 May")}</div>
+          <div style={{ flex: 1 }}>{inp("Booking Deadline", e.deadline, v => setE({...e, deadline: v}), "", "date")}</div>
         </div>
         {inp("Sort Order", e.sort_order, v => setE({...e, sort_order: parseInt(v) || 0}), "0", "number")}
         {inp("Tour Day Override (optional)", e.tour_day || "", v => setE({...e, tour_day: parseInt(v) || null}), "e.g. 3 — overrides date matching", "number")}
@@ -1670,7 +1681,7 @@ const ExcursionsPage = ({ tour, guestName }) => {
             <div style={{ padding: "14px 16px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 6 }}>
                 <div style={{ flex: 1, marginRight: 10 }}>
-                  {exc.date && <div style={{ fontSize: 12, color: "#c9a96e", marginBottom: 3 }}>{exc.date}{exc.location ? ` · ${exc.location}` : ""}</div>}
+                  {exc.date && <div style={{ fontSize: 12, color: "#c9a96e", marginBottom: 3 }}>{fmtNiceDate(exc.date)}{exc.location ? ` · ${exc.location}` : ""}</div>}
                   <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 17, fontWeight: 700, color: "#f0e6d3", lineHeight: 1.3 }}>{exc.title}</div>
                   {exc.subtitle && <div style={{ fontSize: 13, color: "#8090a0", marginTop: 3 }}>{exc.subtitle}</div>}
                 </div>
@@ -1681,7 +1692,7 @@ const ExcursionsPage = ({ tour, guestName }) => {
               </div>
               {(() => { const b = getExcursionBadge(exc.title, tour, statsByTitle); return b ? <div style={{ display: "inline-block", background: "#c9a96e20", border: "1px solid #c9a96e50", borderRadius: 20, padding: "4px 12px", color: "#c9a96e", fontSize: 12, fontWeight: 600, marginBottom: 10 }}>{b}</div> : null; })()}
               {exc.description && <div style={{ fontSize: 13, color: "#8090a0", lineHeight: 1.6, marginBottom: 12 }}>{exc.description}</div>}
-              {exc.deadline && <div style={{ fontSize: 11, color: "#506070", marginBottom: 12 }}>📅 Booking deadline: {exc.deadline}</div>}
+              {exc.deadline && <div style={{ fontSize: 11, color: "#506070", marginBottom: 12 }}>📅 Booking deadline: {fmtNiceDate(exc.deadline)}</div>}
 
               {(() => {
                 const deadlinePassed = isDeadlinePassed(exc.deadline);
@@ -2906,8 +2917,8 @@ const ExcursionManager = ({ tour, onClose, onRefresh, showStatus }) => {
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 6 }}>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontWeight: 600, fontSize: 14, color: "#f0e6d3" }}>{exc.title}</div>
-                    <div style={{ fontSize: 12, color: "#607080", marginTop: 2 }}>{exc.date}{exc.location ? ` · ${exc.location}` : ""} · £{exc.price}</div>
-                    {exc.deadline && <div style={{ fontSize: 11, color: "#506070", marginTop: 2 }}>Deadline: {exc.deadline}</div>}
+                    <div style={{ fontSize: 12, color: "#607080", marginTop: 2 }}>{fmtNiceDate(exc.date)}{exc.location ? ` · ${exc.location}` : ""} · £{exc.price}</div>
+                    {exc.deadline && <div style={{ fontSize: 11, color: "#506070", marginTop: 2 }}>Deadline: {fmtNiceDate(exc.deadline)}</div>}
                   </div>
                   <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
                     <button onClick={() => setEditingExc(exc)} style={{ background: "#c9a96e20", border: "1px solid #c9a96e40", borderRadius: 6, padding: "4px 10px", color: "#c9a96e", fontSize: 12, cursor: "pointer" }}>Edit</button>

@@ -1545,7 +1545,7 @@ function getExcursionBadge(title, tour, data) {
 
   // 2) Overall across all tours
   const overall = pctOf(mine);
-  if (overall != null && overall >= BADGE_OVERALL_MIN) candidates.push({ pct: overall, rank: 0, text: overall + "% of guests book this across all our tours" });
+  if (overall != null && overall >= BADGE_OVERALL_MIN) candidates.push({ pct: overall, rank: 0, text: "🔥 " + overall + "% of guests book this across all our tours" });
 
   // 3) This itinerary
   const myItin = ((itinByTour[tour.id] && itinByTour[tour.id].trim()) ? itinByTour[tour.id].trim() : (tour.name || "")).toLowerCase();
@@ -1554,7 +1554,7 @@ function getExcursionBadge(title, tour, data) {
     return ri === myItin;
   });
   const itin = pctOf(itinRows);
-  if (itin != null && itin >= BADGE_ITIN_MIN) candidates.push({ pct: itin, rank: 1, text: itin + "% book this on this itinerary" });
+  if (itin != null && itin >= BADGE_ITIN_MIN) candidates.push({ pct: itin, rank: 1, text: "🔥 " + itin + "% book this on this itinerary" });
 
   // 4) Most recent departure
   const withTour = mine.filter(r => r.guests_on_tour != null && r.guests_on_tour > 0 && r.guests_booked != null);
@@ -1562,7 +1562,7 @@ function getExcursionBadge(title, tour, data) {
     withTour.sort((a, b) => (tourDate[b.tour_id] || "").localeCompare(tourDate[a.tour_id] || ""));
     const last = withTour[0];
     const lastPct = Math.round((last.guests_booked / last.guests_on_tour) * 100);
-    if (lastPct >= BADGE_LAST_MIN) candidates.push({ pct: lastPct, rank: 2, text: lastPct + "% booked this on the most recent departure" });
+    if (lastPct >= BADGE_LAST_MIN) candidates.push({ pct: lastPct, rank: 2, text: "🔥 " + lastPct + "% booked this on the most recent departure" });
   }
 
   if (!candidates.length) return null;

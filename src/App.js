@@ -2533,6 +2533,27 @@ const GuestView = ({ tour, onLogout, isGuide, startPage, isOffline, guestName })
           });
         });
 
+        // Deadline nudges: 09:08 on each unbooked excursion's deadline day
+        try {
+          const [excs, books] = await Promise.all([loadExcursions(tour.id), loadBookings(tour.id)]);
+          const surname = (guestName || "").toLowerCase().trim();
+          const bookedIds = new Set((books || []).filter(b => surname && b.guest_names && b.guest_names.toLowerCase().includes(surname)).map(b => String(b.excursion_id)));
+          (excs || []).forEach(ex => {
+            if (!ex.deadline || bookedIds.has(String(ex.id))) return;
+            const dl = parseAppDate(ex.deadline);
+            if (!dl) return;
+            const fireAt = new Date(dl.getFullYear(), dl.getMonth(), dl.getDate(), 9, 8, 0, 0);
+            if (fireAt > new Date()) {
+              toSchedule.push({
+                id: notifId++,
+                title: "⏳ Last chance to book",
+                body: `Booking for ${ex.title} closes today — reserve your place before it's too late!`,
+                schedule: { at: fireAt },
+              });
+            }
+          });
+        } catch (e) { console.log('Deadline nudge scheduling skipped:', e); }
+
         if (toSchedule.length) {
           await LocalNotifications.schedule({ notifications: toSchedule });
           console.log(`Scheduled ${toSchedule.length} local reminders`);

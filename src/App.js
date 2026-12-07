@@ -2528,6 +2528,85 @@ const PostTourCard = ({ tour, guestName }) => {
   );
 };
 
+const NPSSurveyCard = ({ tour, guestName }) => {
+  const [nps, setNps] = useState(null);
+  const [tourRating, setTourRating] = useState(0);
+  const [guideRating, setGuideRating] = useState(0);
+  const [comment, setComment] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [done, setDone] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      const surname = (guestName || "").trim().toLowerCase();
+      if (!surname) return;
+      try { const { data } = await supabase.from("tour_surveys").select("id").eq("tour_id", tour.id).eq("guest_surname", surname); if (data && data.length) setDone(true); } catch (e) { console.error(e); }
+    })();
+  }, []);
+
+  const submit = async () => {
+    if (nps == null) return;
+    setSaving(true);
+    try {
+      await supabase.from("tour_surveys").upsert({
+        tour_id: tour.id,
+        guest_surname: (guestName || "guest").trim().toLowerCase(),
+        nps: nps,
+        tour_rating: tourRating || null,
+        guide_rating: guideRating || null,
+        comment: comment.trim() || null,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "tour_id,guest_surname" });
+      setDone(true);
+    } catch (e) { console.error(e); window.alert("Couldn't save — please try again."); }
+    setSaving(false);
+  };
+
+  const stars = (val, setVal) => (
+    <div style={{ display: "flex", gap: 4 }}>
+      {[1, 2, 3, 4, 5].map(nn => (
+        <button key={nn} onClick={() => setVal(nn)} style={{ background: "none", border: "none", fontSize: 28, lineHeight: 1, cursor: "pointer", color: nn <= val ? "#c9a96e" : "#39465a", padding: "0 2px" }}>★</button>
+      ))}
+    </div>
+  );
+
+  return (
+    <div style={{ margin: "4px 14px 16px", background: "linear-gradient(135deg,#1a2332,#13202f)", borderRadius: 16, border: "1px solid #c9a96e40", padding: "18px" }}>
+      <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 19, fontWeight: 700, color: "#f0e6d3", marginBottom: 4 }}>One quick thing…</div>
+      <div style={{ fontSize: 13, color: "#8090a0", lineHeight: 1.5, marginBottom: 14 }}>Your feedback helps us make every trip better. It takes 20 seconds.</div>
+      {done ? (
+        <div style={{ background: "rgba(106,191,106,0.1)", border: "1px solid rgba(106,191,106,0.3)", borderRadius: 10, padding: "12px 14px", fontSize: 13, color: "#6abf6a", fontWeight: 600 }}>✓ Thank you for your feedback!</div>
+      ) : (
+        <>
+          <div style={{ fontSize: 13, color: "#c9a96e", marginBottom: 8 }}>How likely are you to recommend Globus to a friend?</div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginBottom: 4 }}>
+            {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(nn => (
+              <button key={nn} onClick={() => setNps(nn)} style={{ width: 30, height: 34, borderRadius: 8, border: "1px solid " + (nps === nn ? "#c9a96e" : "#ffffff20"), background: nps === nn ? "#c9a96e" : "transparent", color: nps === nn ? "#1a1a2e" : "#8090a0", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>{nn}</button>
+            ))}
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: "#506070", marginBottom: 16 }}><span>Not likely</span><span>Very likely</span></div>
+
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+            <div style={{ fontSize: 13, color: "#c9a96e" }}>Overall tour</div>
+            {stars(tourRating, setTourRating)}
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+            <div style={{ fontSize: 13, color: "#c9a96e" }}>Your guide</div>
+            {stars(guideRating, setGuideRating)}
+          </div>
+
+          <textarea value={comment} onChange={e => setComment(e.target.value)} placeholder="Anything that stood out, or could be better? (optional)" rows={3}
+            style={{ width: "100%", background: "#0d1520", border: "1px solid #ffffff20", borderRadius: 8, padding: "10px 12px", color: "#f0e6d3", fontSize: 14, outline: "none", boxSizing: "border-box", resize: "vertical", marginBottom: 12, fontFamily: "inherit" }} />
+          <button onClick={submit} disabled={nps == null || saving}
+            style={{ width: "100%", padding: "11px", background: (nps == null || saving) ? "#1a2332" : "linear-gradient(135deg,#c9a96e,#a07840)", border: "1px solid #c9a96e40", borderRadius: 10, color: (nps == null || saving) ? "#607080" : "#1a1a2e", fontSize: 14, fontWeight: 700, cursor: (nps == null || saving) ? "default" : "pointer" }}>
+            {saving ? "Saving…" : "Submit feedback"}
+          </button>
+        </>
+      )}
+    </div>
+  );
+};
+
 const GuestView = ({ tour, onLogout, isGuide, startPage, isOffline, guestName }) => {
   const [activePage, setActivePage] = useState(startPage || "itinerary");
   const [fontScale, setFontScale] = useState(1);
@@ -2711,6 +2790,7 @@ const GuestView = ({ tour, onLogout, isGuide, startPage, isOffline, guestName })
         {activePage === "itinerary" && (
           <>
             {tourIsComplete && <PostTourCard tour={tour} guestName={guestName} />}
+            {tourIsComplete && <NPSSurveyCard tour={tour} guestName={guestName} />}
             {tour.days.length === 0 ? <div style={{ padding: 40, textAlign: "center", color: "#405060" }}><div style={{ fontSize: 40, marginBottom: 12 }}>🗓️</div><div>Your itinerary is being prepared. Check back soon!</div></div>
               : <>
                 <div style={{ overflowX: "auto", padding: "12px 20px", display: "flex", gap: 8, borderBottom: "1px solid #ffffff10" }}>
@@ -3311,6 +3391,84 @@ const TourReviewsPage = ({ tour, onClose }) => {
   );
 };
 
+const SurveyResults = ({ tours }) => {
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    (async () => {
+      try { const { data } = await supabase.from("tour_surveys").select("*").order("created_at", { ascending: false }); setRows(data || []); }
+      catch (e) { console.error(e); }
+      setLoading(false);
+    })();
+  }, []);
+
+  const tourById = {};
+  (tours || []).forEach(t => { tourById[t.id] = t; });
+
+  const withNps = rows.filter(r => r.nps != null);
+  const nTot = withNps.length;
+  const promoters = withNps.filter(r => r.nps >= 9).length;
+  const detractors = withNps.filter(r => r.nps <= 6).length;
+  const nps = nTot ? Math.round(((promoters - detractors) / nTot) * 100) : null;
+  const avg = (key) => { const v = rows.filter(r => r[key] != null); return v.length ? (v.reduce((a, r) => a + Number(r[key]), 0) / v.length) : null; };
+  const avgTour = avg("tour_rating");
+  const avgGuide = avg("guide_rating");
+
+  const byTour = {};
+  rows.forEach(r => {
+    const k = r.tour_id;
+    if (!byTour[k]) byTour[k] = { tour_id: k, name: (tourById[k] && tourById[k].name) || k, npsRows: [], tourR: [], guideR: [], comments: [] };
+    if (r.nps != null) byTour[k].npsRows.push(r.nps);
+    if (r.tour_rating != null) byTour[k].tourR.push(r.tour_rating);
+    if (r.guide_rating != null) byTour[k].guideR.push(r.guide_rating);
+    if (r.comment && r.comment.trim()) byTour[k].comments.push({ text: r.comment.trim(), who: r.guest_surname || "" });
+  });
+  const tourList = Object.values(byTour).map(t => {
+    const nn = t.npsRows.length;
+    const p = t.npsRows.filter(x => x >= 9).length;
+    const d = t.npsRows.filter(x => x <= 6).length;
+    return { tour_id: t.tour_id, name: t.name, comments: t.comments, n: nn, nps: nn ? Math.round(((p - d) / nn) * 100) : null, avgTour: t.tourR.length ? (t.tourR.reduce((a, b) => a + b, 0) / t.tourR.length) : null, avgGuide: t.guideR.length ? (t.guideR.reduce((a, b) => a + b, 0) / t.guideR.length) : null };
+  }).sort((a, b) => b.n - a.n);
+
+  if (loading) return <div style={{ textAlign: "center", padding: 40, color: "#607080" }}>Loading…</div>;
+  if (!rows.length) return <div style={{ textAlign: "center", padding: 40, color: "#405060" }}>No end-of-tour responses yet.</div>;
+
+  return (
+    <>
+      <div style={{ display: "flex", gap: 10, marginBottom: 18 }}>
+        <div style={{ flex: 1, background: "#1a2332", border: "1px solid #c9a96e40", borderRadius: 14, padding: "16px", textAlign: "center" }}>
+          <div style={{ fontSize: 11, color: "#8090a0", textTransform: "uppercase", letterSpacing: 1, marginBottom: 6 }}>NPS</div>
+          <div style={{ fontSize: 30, fontWeight: 700, color: (nps != null && nps >= 0) ? "#6abf6a" : "#e0a0a0" }}>{nps != null ? nps : "—"}</div>
+          <div style={{ fontSize: 10, color: "#506070", marginTop: 4 }}>{nTot} response{nTot === 1 ? "" : "s"}</div>
+        </div>
+        <div style={{ flex: 1, background: "#1a2332", border: "1px solid #ffffff10", borderRadius: 14, padding: "16px", textAlign: "center" }}>
+          <div style={{ fontSize: 11, color: "#8090a0", textTransform: "uppercase", letterSpacing: 1, marginBottom: 6 }}>Tour</div>
+          <div style={{ fontSize: 26, fontWeight: 700, color: "#c9a96e" }}>{avgTour != null ? "★ " + avgTour.toFixed(1) : "—"}</div>
+        </div>
+        <div style={{ flex: 1, background: "#1a2332", border: "1px solid #ffffff10", borderRadius: 14, padding: "16px", textAlign: "center" }}>
+          <div style={{ fontSize: 11, color: "#8090a0", textTransform: "uppercase", letterSpacing: 1, marginBottom: 6 }}>Guide</div>
+          <div style={{ fontSize: 26, fontWeight: 700, color: "#c9a96e" }}>{avgGuide != null ? "★ " + avgGuide.toFixed(1) : "—"}</div>
+        </div>
+      </div>
+      {tourList.map((t, i) => (
+        <div key={i} style={{ background: "#1a2332", borderRadius: 14, border: "1px solid #ffffff10", padding: "16px 18px", marginBottom: 14 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, marginBottom: 8 }}>
+            <div style={{ fontSize: 15, fontWeight: 700, color: "#f0e6d3" }}>{t.name}</div>
+            <div style={{ fontSize: 13, color: "#8090a0", flexShrink: 0 }}>NPS {t.nps != null ? t.nps : "—"} · {t.n} resp</div>
+          </div>
+          <div style={{ fontSize: 12, color: "#8090a0", marginBottom: t.comments.length ? 10 : 0 }}>Tour {t.avgTour != null ? "★" + t.avgTour.toFixed(1) : "—"} · Guide {t.avgGuide != null ? "★" + t.avgGuide.toFixed(1) : "—"}</div>
+          {t.comments.map((cm, ci) => (
+            <div key={ci} style={{ borderTop: "1px solid #ffffff08", paddingTop: 8, marginTop: 8 }}>
+              <div style={{ fontSize: 13, color: "#d0c4b0", lineHeight: 1.5 }}>“{cm.text}”</div>
+              <div style={{ fontSize: 11, color: "#506070", marginTop: 3 }}>— {cm.who || "guest"}</div>
+            </div>
+          ))}
+        </div>
+      ))}
+    </>
+  );
+};
+
 const StatsPage = ({ tours, onClose }) => {
   const [rows, setRows] = useState([]);
   const [aliases, setAliases] = useState([]);
@@ -3323,6 +3481,7 @@ const StatsPage = ({ tours, onClose }) => {
   const [savingItin, setSavingItin] = useState(false);
   const [showNames, setShowNames] = useState(false);
   const [showItins, setShowItins] = useState(false);
+  const [statTab, setStatTab] = useState("excursions");
 
   const load = async () => {
     setLoading(true);
@@ -3534,8 +3693,15 @@ const StatsPage = ({ tours, onClose }) => {
           <button onClick={onClose} style={{ background: "none", border: "none", color: "#607080", fontSize: 26, cursor: "pointer" }}>×</button>
         </div>
 
+        <div style={{ display: "flex", gap: 8, marginBottom: 18 }}>
+          {[["excursions", "Excursions"], ["survey", "End of tour"]].map(([id, label]) => (
+            <button key={id} onClick={() => setStatTab(id)} style={{ flex: 1, padding: "10px", borderRadius: 10, border: "1px solid " + (statTab === id ? "#c9a96e" : "#ffffff20"), background: statTab === id ? "#c9a96e15" : "transparent", color: statTab === id ? "#c9a96e" : "#8090a0", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>{label}</button>
+          ))}
+        </div>
+
         {loading ? <div style={{ textAlign: "center", padding: 40, color: "#607080" }}>Loading…</div> : (
           <>
+            {statTab === "excursions" && (<>
             <button onClick={() => setShowNames(!showNames)} style={toggleBtn}>{showNames ? "▾" : "▸"} Edit excursion stats names</button>
             {showNames && (
               <div style={{ marginBottom: 18 }}>
@@ -3609,6 +3775,8 @@ const StatsPage = ({ tours, onClose }) => {
                   </div>
                 );
               })}
+            </>)}
+            {statTab === "survey" && <SurveyResults tours={tours} />}
           </>
         )}
         <button onClick={onClose} style={{ width: "100%", marginTop: 24, padding: "13px", background: "transparent", border: "1px solid #ffffff20", borderRadius: 12, color: "#8090a0", fontSize: 14, cursor: "pointer" }}>Close</button>

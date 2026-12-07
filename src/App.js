@@ -1877,6 +1877,12 @@ const ExcursionsPage = ({ tour, guestName }) => {
 };
 
 // ── Combined Contact & Emergency Page ────────────────────────────────────────
+// Tipping guidance — per-guest per-day recommendations (rates editable here)
+const GUIDE_TIP_PER_DAY = 6;
+const DRIVER_TIP_PER_DAY = 3.5;
+const DEFAULT_TIPS_TEXT = "Local guides: £1–£2 per person for good service.\nRestaurants: check whether a service charge is already included; if not, around 10% is customary.\nTaxis: round up the fare.\nRoom service: a tip is not customary.";
+function gbpTip(nn) { return "£" + (Number.isInteger(nn) ? nn : nn.toFixed(2)); }
+
 const ContactAndEmergencyPage = ({ tour }) => {
   const hasContact = tour.guide_name || tour.guide_phone || tour.guide_email;
   const [location, setLocation] = useState(null);
@@ -1950,6 +1956,26 @@ const ContactAndEmergencyPage = ({ tour }) => {
           <div style={{ fontSize: 32, marginBottom: 8 }}>📞</div><div>Contact details coming soon</div>
         </div>
       )}
+
+      {/* Tipping Guidance */}
+      <div style={{ background: "#1a2332", borderRadius: 14, padding: 16, border: "1px solid #c9a96e30", marginBottom: 20 }}>
+        <div style={{ fontSize: 12, color: "#c9a96e", letterSpacing: 1, textTransform: "uppercase", fontWeight: 600, marginBottom: 12 }}>💷 Tipping Guidance</div>
+        <div style={{ display: "flex", gap: 10, marginBottom: 14 }}>
+          <div style={{ flex: 1, background: "#0d1520", borderRadius: 10, padding: "12px 14px", border: "1px solid #ffffff10" }}>
+            <div style={{ fontSize: 11, color: "#607080", marginBottom: 4 }}>Your Guide</div>
+            <div style={{ fontSize: 20, fontWeight: 700, color: "#c9a96e" }}>{gbpTip(GUIDE_TIP_PER_DAY * (tour.duration || 0))}</div>
+            <div style={{ fontSize: 11, color: "#506070", marginTop: 2 }}>{gbpTip(GUIDE_TIP_PER_DAY)}/day × {tour.duration || 0} days</div>
+          </div>
+          <div style={{ flex: 1, background: "#0d1520", borderRadius: 10, padding: "12px 14px", border: "1px solid #ffffff10" }}>
+            <div style={{ fontSize: 11, color: "#607080", marginBottom: 4 }}>Your Driver</div>
+            <div style={{ fontSize: 20, fontWeight: 700, color: "#c9a96e" }}>{gbpTip(DRIVER_TIP_PER_DAY * (tour.duration || 0))}</div>
+            <div style={{ fontSize: 11, color: "#506070", marginTop: 2 }}>{gbpTip(DRIVER_TIP_PER_DAY)}/day × {tour.duration || 0} days</div>
+          </div>
+        </div>
+        {(tour.tips_text || DEFAULT_TIPS_TEXT).split("\n").filter(l => l.trim()).map((line, i) => (
+          <div key={i} style={{ fontSize: 13, color: "#b8ad98", lineHeight: 1.5, marginBottom: 6, paddingLeft: 16, position: "relative" }}><span style={{ position: "absolute", left: 0, color: "#c9a96e" }}>•</span>{line}</div>
+        ))}
+      </div>
 
       {/* Emergency Numbers */}
       <div style={{ background: "#2a1a1a", borderRadius: 14, padding: 16, border: "1px solid #ff444430", marginBottom: 20 }}>
@@ -2425,6 +2451,83 @@ const EmergencyPage = () => {
 };
 
 // ── Guest View ────────────────────────────────────────────────────────────────
+const INTEREST_REGIONS = ["Scotland & Ireland", "England & Wales", "Italy & France", "Spain & Portugal", "Switzerland & the Alps", "Rest of Europe", "North America", "South & Central America", "Africa", "Middle East", "Asia", "Australia & New Zealand"];
+
+const PostTourCard = ({ tour, guestName }) => {
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [regions, setRegions] = useState([]);
+  const [consent, setConsent] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [done, setDone] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      const surname = (guestName || "").trim().toLowerCase();
+      if (!surname) return;
+      try {
+        const { data } = await supabase.from("marketing_optins").select("id").eq("tour_id", tour.id).eq("guest_surname", surname);
+        if (data && data.length) setDone(true);
+      } catch (e) { console.error(e); }
+    })();
+  }, []);
+
+  const toggleRegion = (r) => setRegions(rs => rs.includes(r) ? rs.filter(x => x !== r) : [...rs, r]);
+
+  const submit = async () => {
+    if (!email.trim() || !consent) return;
+    setSaving(true);
+    try {
+      await supabase.from("marketing_optins").upsert({
+        tour_id: tour.id,
+        guest_surname: (guestName || "guest").trim().toLowerCase(),
+        email: email.trim(),
+        phone: phone.trim() || null,
+        regions: regions.join(", ") || null,
+        consent: true,
+        created_at: new Date().toISOString(),
+      }, { onConflict: "tour_id,guest_surname" });
+      setDone(true);
+    } catch (e) { console.error(e); window.alert("Couldn't save — please try again."); }
+    setSaving(false);
+  };
+
+  const inputS = { width: "100%", background: "#0d1520", border: "1px solid #ffffff20", borderRadius: 8, padding: "10px 12px", color: "#f0e6d3", fontSize: 15, outline: "none", boxSizing: "border-box", marginBottom: 10 };
+
+  return (
+    <div style={{ margin: "16px 14px 4px", background: "linear-gradient(135deg,#1a2332,#13202f)", borderRadius: 16, border: "1px solid #c9a96e40", padding: "18px" }}>
+      <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 19, fontWeight: 700, color: "#f0e6d3", marginBottom: 4 }}>Hope you had a wonderful trip!</div>
+      <div style={{ fontSize: 13, color: "#8090a0", lineHeight: 1.5, marginBottom: 14 }}>Where to next? Tell us where you'd love to go and we'll be in touch with ideas.</div>
+
+      {done ? (
+        <div style={{ background: "rgba(106,191,106,0.1)", border: "1px solid rgba(106,191,106,0.3)", borderRadius: 10, padding: "12px 14px", marginBottom: 14, fontSize: 13, color: "#6abf6a", fontWeight: 600 }}>✓ You're on the list — we'll be in touch. Thank you!</div>
+      ) : (
+        <>
+          <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Your email" style={inputS} />
+          <input type="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="Phone (optional)" style={inputS} />
+          <div style={{ fontSize: 12, color: "#c9a96e", marginBottom: 8, marginTop: 4 }}>Where would you like to go?</div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginBottom: 14 }}>
+            {INTEREST_REGIONS.map(r => {
+              const on = regions.includes(r);
+              return <button key={r} onClick={() => toggleRegion(r)} style={{ padding: "6px 12px", borderRadius: 20, border: "1px solid " + (on ? "#c9a96e" : "#ffffff20"), background: on ? "#c9a96e15" : "transparent", color: on ? "#c9a96e" : "#8090a0", fontSize: 12, cursor: "pointer" }}>{r}</button>;
+            })}
+          </div>
+          <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginBottom: 14, cursor: "pointer" }}>
+            <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} style={{ marginTop: 3, flexShrink: 0 }} />
+            <span style={{ fontSize: 11, color: "#8090a0", lineHeight: 1.4 }}>I'm happy for Castle &amp; Coastline to contact me about future trips.</span>
+          </label>
+          <button onClick={submit} disabled={!email.trim() || !consent || saving}
+            style={{ width: "100%", padding: "11px", marginBottom: 10, background: (!email.trim() || !consent || saving) ? "#1a2332" : "linear-gradient(135deg,#c9a96e,#a07840)", border: "1px solid #c9a96e40", borderRadius: 10, color: (!email.trim() || !consent || saving) ? "#607080" : "#1a1a2e", fontSize: 14, fontWeight: 700, cursor: (!email.trim() || !consent || saving) ? "default" : "pointer" }}>
+            {saving ? "Saving…" : "Keep me posted"}
+          </button>
+        </>
+      )}
+      <a href="https://www.globusjourneys.com" target="_blank" rel="noopener noreferrer"
+        style={{ display: "block", textAlign: "center", padding: "11px", background: "transparent", border: "1px solid #ffffff20", borderRadius: 10, color: "#c9a96e", fontSize: 14, fontWeight: 600, textDecoration: "none" }}>Browse more trips →</a>
+    </div>
+  );
+};
+
 const GuestView = ({ tour, onLogout, isGuide, startPage, isOffline, guestName }) => {
   const [activePage, setActivePage] = useState(startPage || "itinerary");
   const [fontScale, setFontScale] = useState(1);
@@ -2607,6 +2710,7 @@ const GuestView = ({ tour, onLogout, isGuide, startPage, isOffline, guestName })
       <div style={{ flex: 1, overflowY: "auto", WebkitOverflowScrolling: "touch" }}>
         {activePage === "itinerary" && (
           <>
+            {tourIsComplete && <PostTourCard tour={tour} guestName={guestName} />}
             {tour.days.length === 0 ? <div style={{ padding: 40, textAlign: "center", color: "#405060" }}><div style={{ fontSize: 40, marginBottom: 12 }}>🗓️</div><div>Your itinerary is being prepared. Check back soon!</div></div>
               : <>
                 <div style={{ overflowX: "auto", padding: "12px 20px", display: "flex", gap: 8, borderBottom: "1px solid #ffffff10" }}>
@@ -2799,7 +2903,7 @@ const AddTourModal = ({ onSave, onClose, saving }) => {
 
 // ── Tour Settings Modal ───────────────────────────────────────────────────────
 const TourSettingsModal = ({ tour, onSave, onClose, saving }) => {
-  const [t, setT] = useState({ notes: tour.notes || "", guide_name: tour.guide_name || "", guide_phone: tour.guide_phone || "", guide_email: tour.guide_email || "", start_date: tour.start_date || "" });
+  const [t, setT] = useState({ notes: tour.notes || "", guide_name: tour.guide_name || "", guide_phone: tour.guide_phone || "", guide_email: tour.guide_email || "", start_date: tour.start_date || "", tips_text: tour.tips_text || "" });
   const inp = (label, val, fn, ph, type = "text") => (<div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 14 }}><label style={{ fontSize: 11, color: "#c9a96e", letterSpacing: 1, textTransform: "uppercase" }}>{label}</label><input value={val} onChange={(e) => fn(e.target.value)} placeholder={ph} type={type} style={{ background: "#0d1520", border: "1px solid #ffffff20", borderRadius: 8, padding: "10px 12px", color: "#f0e6d3", fontSize: 14, width: "100%", outline: "none" }} /></div>);
   return (
     <div style={{ position: "fixed", inset: 0, background: "#000000cc", zIndex: 1000, overflowY: "auto", padding: "20px 16px" }}>
@@ -2819,6 +2923,10 @@ const TourSettingsModal = ({ tour, onSave, onClose, saving }) => {
         {inp("Your Name", t.guide_name, (v) => setT({ ...t, guide_name: v }), "e.g. James McAllister")}
         {inp("Phone Number", t.guide_phone, (v) => setT({ ...t, guide_phone: v }), "e.g. +44 7700 900000", "tel")}
         {inp("Email Address", t.guide_email, (v) => setT({ ...t, guide_email: v }), "e.g. james@castlescoastlines.com", "email")}
+        <div style={{ fontSize: 13, color: "#c9a96e", fontFamily: "'Playfair Display',serif", marginBottom: 6, marginTop: 6 }}>Tipping Guidance (editable)</div>
+        <div style={{ fontSize: 12, color: "#506070", marginBottom: 10 }}>Guide & driver amounts are worked out automatically from the tour length. This text is the extra guidance guests see — edit it or leave the default. One line per point.</div>
+        <textarea value={t.tips_text} onChange={(e) => setT({ ...t, tips_text: e.target.value })} placeholder={DEFAULT_TIPS_TEXT}
+          style={{ width: "100%", background: "#0d1520", border: "1px solid #ffffff20", borderRadius: 10, padding: "12px", color: "#f0e6d3", fontSize: 14, resize: "vertical", minHeight: 100, outline: "none", fontFamily: "'Lato',sans-serif", lineHeight: 1.7, marginBottom: 20 }} />
         <div style={{ fontSize: 13, color: "#c9a96e", fontFamily: "'Playfair Display',serif", marginBottom: 6, marginTop: 6 }}>Tour Notes for Guests</div>
         <div style={{ fontSize: 12, color: "#506070", marginBottom: 10 }}>Each line becomes a separate note card for guests.</div>
         <textarea value={t.notes} onChange={(e) => setT({ ...t, notes: e.target.value })} placeholder={"Best fish and chips in St Andrews: The Tailend\nBring waterproof shoes for Glencoe\nHotel wifi: highland2024"}
@@ -3604,7 +3712,7 @@ const GuideDashboard = ({ tours, onLogout, onRefresh, onViewTour }) => {
   const deleteDay = async (day) => { if (!window.confirm(`Delete Day ${day.day}?`)) return; setSaving(true); try { if (day.id) await deleteDayFromDB(day.id); await onRefresh(); showStatus("✓ Day deleted"); } catch (e) { showStatus("❌ Delete failed"); } setSaving(false); };
   const addTour = async (t) => { setSaving(true); try { await saveTourToDB(t); await onRefresh(); setActiveTourId(t.id); setShowAddTour(false); showStatus("✓ Tour created"); } catch (e) { showStatus("❌ Failed"); } setSaving(false); };
   const handleDuplicate = async ({ name, password, startDate }) => { setSaving(true); try { const newId = await duplicateTour(tour, name, password, startDate); await onRefresh(); setActiveTourId(newId); setShowDuplicate(false); showStatus("✓ Tour duplicated"); } catch (e) { console.error(e); showStatus("❌ Duplicate failed"); } setSaving(false); };
-  const saveSettings = async (settings) => { setSaving(true); try { await supabase.from("tours").update({ notes: settings.notes, guide_name: settings.guide_name, guide_phone: settings.guide_phone, guide_email: settings.guide_email, start_date: settings.start_date, current_day_override: null }).eq("id", tour.id); await onRefresh(); setShowSettings(false); showStatus("✓ Saved"); } catch (e) { showStatus("❌ Failed"); } setSaving(false); };
+  const saveSettings = async (settings) => { setSaving(true); try { await supabase.from("tours").update({ notes: settings.notes, guide_name: settings.guide_name, guide_phone: settings.guide_phone, guide_email: settings.guide_email, start_date: settings.start_date, tips_text: settings.tips_text, current_day_override: null }).eq("id", tour.id); await onRefresh(); setShowSettings(false); showStatus("✓ Saved"); } catch (e) { showStatus("❌ Failed"); } setSaving(false); };
   const saveSeating = async (rows, cols, seatData) => { setSaving(true); try { await supabase.from("tours").update({ coach_rows: rows, coach_cols: cols }).eq("id", tour.id); await saveSeats(tour.id, rows, cols, seatData); await onRefresh(); setShowSeating(false); showStatus("✓ Seating plan saved"); } catch (e) { showStatus("❌ Failed to save seating"); } setSaving(false); };
   const saveAnnouncement = async () => {
     try {

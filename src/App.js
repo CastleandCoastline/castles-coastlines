@@ -1957,26 +1957,6 @@ const ContactAndEmergencyPage = ({ tour }) => {
         </div>
       )}
 
-      {/* Tipping Guidance */}
-      <div style={{ background: "#1a2332", borderRadius: 14, padding: 16, border: "1px solid #c9a96e30", marginBottom: 20 }}>
-        <div style={{ fontSize: 12, color: "#c9a96e", letterSpacing: 1, textTransform: "uppercase", fontWeight: 600, marginBottom: 12 }}>💷 Tipping Guidance</div>
-        <div style={{ display: "flex", gap: 10, marginBottom: 14 }}>
-          <div style={{ flex: 1, background: "#0d1520", borderRadius: 10, padding: "12px 14px", border: "1px solid #ffffff10" }}>
-            <div style={{ fontSize: 11, color: "#607080", marginBottom: 4 }}>Your Guide</div>
-            <div style={{ fontSize: 20, fontWeight: 700, color: "#c9a96e" }}>{gbpTip(GUIDE_TIP_PER_DAY * (tour.duration || 0))}</div>
-            <div style={{ fontSize: 11, color: "#506070", marginTop: 2 }}>{gbpTip(GUIDE_TIP_PER_DAY)}/day × {tour.duration || 0} days</div>
-          </div>
-          <div style={{ flex: 1, background: "#0d1520", borderRadius: 10, padding: "12px 14px", border: "1px solid #ffffff10" }}>
-            <div style={{ fontSize: 11, color: "#607080", marginBottom: 4 }}>Your Driver</div>
-            <div style={{ fontSize: 20, fontWeight: 700, color: "#c9a96e" }}>{gbpTip(DRIVER_TIP_PER_DAY * (tour.duration || 0))}</div>
-            <div style={{ fontSize: 11, color: "#506070", marginTop: 2 }}>{gbpTip(DRIVER_TIP_PER_DAY)}/day × {tour.duration || 0} days</div>
-          </div>
-        </div>
-        {(tour.tips_text || DEFAULT_TIPS_TEXT).split("\n").filter(l => l.trim()).map((line, i) => (
-          <div key={i} style={{ fontSize: 13, color: "#b8ad98", lineHeight: 1.5, marginBottom: 6, paddingLeft: 16, position: "relative" }}><span style={{ position: "absolute", left: 0, color: "#c9a96e" }}>•</span>{line}</div>
-        ))}
-      </div>
-
       {/* Emergency Numbers */}
       <div style={{ background: "#2a1a1a", borderRadius: 14, padding: 16, border: "1px solid #ff444430", marginBottom: 20 }}>
         <div style={{ fontSize: 12, color: "#ff6666", letterSpacing: 1, textTransform: "uppercase", fontWeight: 600, marginBottom: 12 }}>Emergency Numbers</div>
@@ -2282,13 +2262,48 @@ const UsefulInfoPage = ({ tour, currentLocation }) => {
   return (
     <div style={{ padding: 24 }}>
       <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 22, fontWeight: 700, marginBottom: 4 }}>Useful Info</div>
-      <div style={{ color: "#7080a0", fontSize: 13, marginBottom: 24 }}>Tips, currency & local phrases</div>
+      <div style={{ color: "#7080a0", fontSize: 13, marginBottom: 24 }}>Currency, tipping, notes & local phrases</div>
 
       {/* Currency Converter */}
       <CurrencyConverter />
 
+      {/* Tipping Guidance */}
+      <div style={{ background: "#1a2332", borderRadius: 14, padding: 16, border: "1px solid #c9a96e30", marginBottom: 20 }}>
+        <div style={{ fontSize: 12, color: "#c9a96e", letterSpacing: 1, textTransform: "uppercase", fontWeight: 600, marginBottom: 12 }}>💷 Tipping Guidance</div>
+        <div style={{ display: "flex", gap: 10, marginBottom: 14 }}>
+          <div style={{ flex: 1, background: "#0d1520", borderRadius: 10, padding: "12px 14px", border: "1px solid #ffffff10" }}>
+            <div style={{ fontSize: 11, color: "#607080", marginBottom: 4 }}>Your Guide</div>
+            <div style={{ fontSize: 20, fontWeight: 700, color: "#c9a96e" }}>{gbpTip(GUIDE_TIP_PER_DAY * (tour.duration || 0))}</div>
+            <div style={{ fontSize: 11, color: "#506070", marginTop: 2 }}>{gbpTip(GUIDE_TIP_PER_DAY)}/day × {tour.duration || 0} days</div>
+          </div>
+          <div style={{ flex: 1, background: "#0d1520", borderRadius: 10, padding: "12px 14px", border: "1px solid #ffffff10" }}>
+            <div style={{ fontSize: 11, color: "#607080", marginBottom: 4 }}>Your Driver</div>
+            <div style={{ fontSize: 20, fontWeight: 700, color: "#c9a96e" }}>{gbpTip(DRIVER_TIP_PER_DAY * (tour.duration || 0))}</div>
+            <div style={{ fontSize: 11, color: "#506070", marginTop: 2 }}>{gbpTip(DRIVER_TIP_PER_DAY)}/day × {tour.duration || 0} days</div>
+          </div>
+        </div>
+        {(tour.tips_text || DEFAULT_TIPS_TEXT).split("\n").filter(l => l.trim()).map((line, i) => (
+          <div key={i} style={{ fontSize: 13, color: "#b8ad98", lineHeight: 1.5, marginBottom: 6, paddingLeft: 16, position: "relative" }}><span style={{ position: "absolute", left: 0, color: "#c9a96e" }}>•</span>{line}</div>
+        ))}
+      </div>
+
+      {/* Guide Notes */}
+      {notes ? (
+        <div style={{ marginBottom: 20 }}>
+          <div style={{ fontSize: 12, color: "#c9a96e", letterSpacing: 1, textTransform: "uppercase", marginBottom: 12, fontWeight: 600 }}>Guide Notes</div>
+          <div style={{ background: "#1a2332", borderRadius: 14, padding: "16px 18px", border: "1px solid #ffffff10" }}>
+            <div style={{ fontSize: 14, color: "#d0c0b0", lineHeight: 1.7, whiteSpace: "pre-wrap" }}>{notes}</div>
+          </div>
+        </div>
+      ) : (
+        <div style={{ textAlign: "center", padding: "30px 20px", color: "#405060", border: "1px dashed #ffffff15", borderRadius: 16, marginBottom: 20 }}>
+          <div style={{ fontSize: 32, marginBottom: 8 }}>📝</div>
+          <div>No guide notes yet — check back soon!</div>
+        </div>
+      )}
+
       {/* Local Phrases — show all regions, highlight current */}
-      <div style={{ marginBottom: 20 }}>
+      <div style={{ marginBottom: 0 }}>
         <div style={{ fontSize: 12, color: "#c9a96e", letterSpacing: 1, textTransform: "uppercase", fontWeight: 600, marginBottom: 12 }}>Local Phrases</div>
         {Object.entries(PHRASES).sort(([a], [b]) => {
           if (a === region) return -1;
@@ -2315,21 +2330,6 @@ const UsefulInfoPage = ({ tour, currentLocation }) => {
           );
         })}
       </div>
-
-      {/* Guide Notes */}
-      {notes ? (
-        <div>
-          <div style={{ fontSize: 12, color: "#c9a96e", letterSpacing: 1, textTransform: "uppercase", marginBottom: 12, fontWeight: 600 }}>Guide Notes</div>
-          <div style={{ background: "#1a2332", borderRadius: 14, padding: "16px 18px", border: "1px solid #ffffff10" }}>
-            <div style={{ fontSize: 14, color: "#d0c0b0", lineHeight: 1.7, whiteSpace: "pre-wrap" }}>{notes}</div>
-          </div>
-        </div>
-      ) : (
-        <div style={{ textAlign: "center", padding: "30px 20px", color: "#405060", border: "1px dashed #ffffff15", borderRadius: 16 }}>
-          <div style={{ fontSize: 32, marginBottom: 8 }}>📝</div>
-          <div>No guide notes yet — check back soon!</div>
-        </div>
-      )}
     </div>
   );
 };
@@ -2514,7 +2514,7 @@ const PostTourCard = ({ tour, guestName }) => {
           </div>
           <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginBottom: 14, cursor: "pointer" }}>
             <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} style={{ marginTop: 3, flexShrink: 0 }} />
-            <span style={{ fontSize: 11, color: "#8090a0", lineHeight: 1.4 }}>I'm happy for Castle &amp; Coastline to contact me about future trips.</span>
+            <span style={{ fontSize: 11, color: "#8090a0", lineHeight: 1.4 }}>I'm happy for Globus to contact me about future trips.</span>
           </label>
           <button onClick={submit} disabled={!email.trim() || !consent || saving}
             style={{ width: "100%", padding: "11px", marginBottom: 10, background: (!email.trim() || !consent || saving) ? "#1a2332" : "linear-gradient(135deg,#c9a96e,#a07840)", border: "1px solid #c9a96e40", borderRadius: 10, color: (!email.trim() || !consent || saving) ? "#607080" : "#1a1a2e", fontSize: 14, fontWeight: 700, cursor: (!email.trim() || !consent || saving) ? "default" : "pointer" }}>

@@ -3169,6 +3169,71 @@ const ExcursionManager = ({ tour, onClose, onRefresh, showStatus }) => {
 };
 
 // ── Excursion Library (Manage Content) ───────────────────────────────────────
+const LeadsPage = ({ onClose }) => {
+  const [leads, setLeads] = useState([]);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data } = await supabase.from("marketing_optins").select("*").order("created_at", { ascending: false });
+        setLeads(data || []);
+      } catch (e) { console.error(e); }
+      setLoading(false);
+    })();
+  }, []);
+
+  const demand = {};
+  leads.forEach(l => {
+    (l.regions || "").split(",").map(s => s.trim()).filter(Boolean).forEach(r => { demand[r] = (demand[r] || 0) + 1; });
+  });
+  const demandList = Object.entries(demand).sort((a, b) => b[1] - a[1]);
+  const fmt = (d) => { if (!d) return ""; try { return new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); } catch (e) { return ""; } };
+
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "#0d1520", zIndex: 1000, overflowY: "auto" }}>
+      <div style={{ maxWidth: 760, margin: "0 auto", padding: "24px 16px 60px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+          <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 22, color: "#f0e6d3" }}>Leads</div>
+          <button onClick={onClose} style={{ background: "none", border: "none", color: "#607080", fontSize: 26, cursor: "pointer" }}>×</button>
+        </div>
+        <div style={{ fontSize: 12, color: "#607080", marginBottom: 18 }}>Guests who registered interest in a future trip</div>
+
+        {loading ? <div style={{ textAlign: "center", padding: 40, color: "#607080" }}>Loading…</div>
+          : leads.length === 0 ? <div style={{ textAlign: "center", padding: 40, color: "#405060" }}>No leads yet.</div>
+          : (
+          <>
+            {demandList.length > 0 && (
+              <div style={{ background: "#1a2332", borderRadius: 14, border: "1px solid #c9a96e30", padding: "14px 18px", marginBottom: 16 }}>
+                <div style={{ fontSize: 12, color: "#c9a96e", letterSpacing: 1, textTransform: "uppercase", fontWeight: 600, marginBottom: 10 }}>Where they want to go</div>
+                {demandList.map(([r, count], i) => (
+                  <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "5px 0", borderTop: i ? "1px solid #ffffff08" : "none" }}>
+                    <div style={{ fontSize: 13, color: "#d0c4b0" }}>{r}</div>
+                    <div style={{ fontSize: 13, color: "#c9a96e", fontWeight: 700 }}>{count}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div style={{ fontSize: 11, color: "#607080", marginBottom: 10 }}>{leads.length} contact{leads.length === 1 ? "" : "s"}</div>
+            {leads.map((l, i) => (
+              <div key={i} style={{ background: "#1a2332", borderRadius: 12, border: "1px solid #ffffff10", padding: "14px 16px", marginBottom: 10 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10 }}>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: "#f0e6d3", textTransform: "capitalize" }}>{l.guest_surname || "Guest"}</div>
+                  <div style={{ fontSize: 11, color: "#607080", flexShrink: 0 }}>{fmt(l.created_at)}</div>
+                </div>
+                {l.email && <div style={{ fontSize: 13, marginTop: 3 }}><a href={"mailto:" + l.email} style={{ color: "#c9a96e", textDecoration: "none" }}>{l.email}</a></div>}
+                {l.phone && <div style={{ fontSize: 13, color: "#8090a0", marginTop: 2 }}>{l.phone}</div>}
+                {l.regions && <div style={{ fontSize: 12, color: "#8090a0", marginTop: 6, lineHeight: 1.4 }}>Interested in: {l.regions}</div>}
+                <div style={{ fontSize: 10, color: "#506070", marginTop: 6 }}>Tour: {l.tour_id}</div>
+              </div>
+            ))}
+          </>
+        )}
+        <button onClick={onClose} style={{ width: "100%", marginTop: 10, padding: "13px", background: "transparent", border: "1px solid #ffffff20", borderRadius: 12, color: "#8090a0", fontSize: 14, cursor: "pointer" }}>Close</button>
+      </div>
+    </div>
+  );
+};
+
 const TourReviewsPage = ({ tour, onClose }) => {
   const [excs, setExcs] = useState([]);
   const [reviews, setReviews] = useState([]);
@@ -3693,6 +3758,7 @@ const GuideDashboard = ({ tours, onLogout, onRefresh, onViewTour }) => {
   const [showLibrary, setShowLibrary] = useState(false);
   const [showStats, setShowStats] = useState(false);
   const [showReviews, setShowReviews] = useState(false);
+  const [showLeads, setShowLeads] = useState(false);
   const [saving, setSaving] = useState(false);
   const [announcementDraft, setAnnouncementDraft] = useState("");
   const [announcementSaved, setAnnouncementSaved] = useState(false);
@@ -3774,11 +3840,15 @@ const GuideDashboard = ({ tours, onLogout, onRefresh, onViewTour }) => {
         {/* Action grid */}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 16 }}>
           <button onClick={() => setShowQR(true)} style={{ padding: "13px", background: "linear-gradient(135deg,#c9a96e,#a07840)", borderRadius: 12, border: "none", color: "#1a1a2e", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Show QR Code 📱</button>
+          <button onClick={() => onViewTour(tour)} style={{ padding: "13px", background: "#1a2332", border: "1px solid #c9a96e40", borderRadius: 12, color: "#c9a96e", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>👁 Guest View</button>
           <button onClick={() => setShowSettings(true)} style={{ padding: "13px", background: "#1a2332", border: "1px solid #c9a96e40", borderRadius: 12, color: "#c9a96e", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Notes & Contact ✏️</button>
           <button onClick={() => setShowSeating(true)} style={{ padding: "13px", background: "#1a2332", border: "1px solid #c9a96e40", borderRadius: 12, color: "#c9a96e", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Seating Plan 🚌</button>
+          <button onClick={() => onViewTour(tour, "photos")} style={{ padding: "13px", background: "#1a2332", border: "1px solid #c9a96e40", borderRadius: 12, color: "#c9a96e", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>📸 Photos</button>
+          <button onClick={() => { window.location.href = '/menu'; }} style={{ padding: "13px", background: "#1a2332", border: "1px solid #c9a96e40", borderRadius: 12, color: "#c9a96e", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>🍽️ Menu Orders</button>
           <button onClick={() => setShowExcursions(true)} style={{ padding: "13px", background: "#1a2332", border: "1px solid #c9a96e40", borderRadius: 12, color: "#c9a96e", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Excursions 🎭</button>
-          <button onClick={() => setShowStats(true)} style={{ padding: "13px", background: "#1a2332", border: "1px solid #c9a96e40", borderRadius: 12, color: "#c9a96e", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Stats 📊</button>
           <button onClick={() => setShowReviews(true)} style={{ padding: "13px", background: "#1a2332", border: "1px solid #c9a96e40", borderRadius: 12, color: "#c9a96e", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Reviews ⭐</button>
+          <button onClick={() => setShowStats(true)} style={{ padding: "13px", background: "#1a2332", border: "1px solid #c9a96e40", borderRadius: 12, color: "#c9a96e", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Stats 📊</button>
+          <button onClick={() => setShowLeads(true)} style={{ padding: "13px", background: "#1a2332", border: "1px solid #c9a96e40", borderRadius: 12, color: "#c9a96e", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>Leads 📒</button>
         </div>
         {/* Day override */}
         <div style={{ background: "#1a2332", borderRadius: 14, padding: "14px 18px", marginBottom: 16, border: "1px solid #ffffff10" }}>
@@ -3818,13 +3888,7 @@ const GuideDashboard = ({ tours, onLogout, onRefresh, onViewTour }) => {
           style={{ width: "100%", padding: "12px", background: tour.notifications_ended ? "#2a3a2a" : "#3a2a2a", border: `1px solid ${tour.notifications_ended ? "#4a6a4a" : "#6a4a4a"}`, borderRadius: 12, color: tour.notifications_ended ? "#8aba8a" : "#e0a0a0", fontWeight: 600, fontSize: 13, cursor: "pointer", marginBottom: 10 }}>
           {tour.notifications_ended ? "🔕 Notifications ended — tap to re-enable" : "🔔 End tour notifications"}
         </button>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 10 }}>
-          <button onClick={() => onViewTour(tour)} style={{ padding: "13px", background: "#1a2332", border: "1px solid #ffffff15", borderRadius: 12, color: "#8090a0", fontWeight: 600, fontSize: 14, cursor: "pointer" }}>👁 Guest View</button>
-          <button onClick={() => onViewTour(tour, "photos")} style={{ padding: "13px", background: "#1a2332", border: "1px solid #c9a96e40", borderRadius: 12, color: "#c9a96e", fontWeight: 600, fontSize: 14, cursor: "pointer" }}>📸 Photos</button>
-        </div>
-        <button onClick={() => { window.location.href = '/menu'; }} style={{ width: "100%", padding: "13px", background: "#1a2332", border: "1px solid #c9a96e40", borderRadius: 12, color: "#c9a96e", fontWeight: 700, fontSize: 14, cursor: "pointer", marginBottom: 10, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
-          <span>🍽️</span><span>Menu Orders</span>
-        </button>
+        
 
         <div style={{ background: "#1a2332", borderRadius: 16, padding: 20, marginBottom: 16, border: "1px solid #c9a96e20" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
@@ -3888,6 +3952,7 @@ const GuideDashboard = ({ tours, onLogout, onRefresh, onViewTour }) => {
       {showLibrary && <ExcursionLibrary onClose={() => setShowLibrary(false)} showStatus={showStatus} />}
       {showStats && <StatsPage tours={tours} onClose={() => setShowStats(false)} />}
       {showReviews && <TourReviewsPage tour={tour} onClose={() => setShowReviews(false)} />}
+      {showLeads && <LeadsPage onClose={() => setShowLeads(false)} />}
       {showDuplicate && tour && <DuplicateTourModal tour={tour} onSave={handleDuplicate} onClose={() => setShowDuplicate(false)} saving={saving} />}
     </div>
   );

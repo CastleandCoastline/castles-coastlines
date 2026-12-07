@@ -2269,7 +2269,7 @@ const UsefulInfoPage = ({ tour, currentLocation }) => {
 
       {/* Tipping Guidance */}
       <div style={{ background: "#1a2332", borderRadius: 14, padding: 16, border: "1px solid #c9a96e30", marginBottom: 20 }}>
-        <div style={{ fontSize: 12, color: "#c9a96e", letterSpacing: 1, textTransform: "uppercase", fontWeight: 600, marginBottom: 12 }}>💷 Tipping Guidance</div>
+        <div style={{ fontSize: 12, color: "#c9a96e", letterSpacing: 1, textTransform: "uppercase", fontWeight: 600, marginBottom: 12 }}>💷 Globus Tipping Recommendations</div>
         <div style={{ display: "flex", gap: 10, marginBottom: 14 }}>
           <div style={{ flex: 1, background: "#0d1520", borderRadius: 10, padding: "12px 14px", border: "1px solid #ffffff10" }}>
             <div style={{ fontSize: 11, color: "#607080", marginBottom: 4 }}>Your Guide</div>
@@ -2903,7 +2903,7 @@ const AddTourModal = ({ onSave, onClose, saving }) => {
 
 // ── Tour Settings Modal ───────────────────────────────────────────────────────
 const TourSettingsModal = ({ tour, onSave, onClose, saving }) => {
-  const [t, setT] = useState({ notes: tour.notes || "", guide_name: tour.guide_name || "", guide_phone: tour.guide_phone || "", guide_email: tour.guide_email || "", start_date: tour.start_date || "", tips_text: tour.tips_text || "" });
+  const [t, setT] = useState({ notes: tour.notes || "", guide_name: tour.guide_name || "", guide_phone: tour.guide_phone || "", guide_email: tour.guide_email || "", start_date: tour.start_date || "", tips_text: tour.tips_text || DEFAULT_TIPS_TEXT });
   const inp = (label, val, fn, ph, type = "text") => (<div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 14 }}><label style={{ fontSize: 11, color: "#c9a96e", letterSpacing: 1, textTransform: "uppercase" }}>{label}</label><input value={val} onChange={(e) => fn(e.target.value)} placeholder={ph} type={type} style={{ background: "#0d1520", border: "1px solid #ffffff20", borderRadius: 8, padding: "10px 12px", color: "#f0e6d3", fontSize: 14, width: "100%", outline: "none" }} /></div>);
   return (
     <div style={{ position: "fixed", inset: 0, background: "#000000cc", zIndex: 1000, overflowY: "auto", padding: "20px 16px" }}>
@@ -2923,7 +2923,7 @@ const TourSettingsModal = ({ tour, onSave, onClose, saving }) => {
         {inp("Your Name", t.guide_name, (v) => setT({ ...t, guide_name: v }), "e.g. James McAllister")}
         {inp("Phone Number", t.guide_phone, (v) => setT({ ...t, guide_phone: v }), "e.g. +44 7700 900000", "tel")}
         {inp("Email Address", t.guide_email, (v) => setT({ ...t, guide_email: v }), "e.g. james@castlescoastlines.com", "email")}
-        <div style={{ fontSize: 13, color: "#c9a96e", fontFamily: "'Playfair Display',serif", marginBottom: 6, marginTop: 6 }}>Tipping Guidance (editable)</div>
+        <div style={{ fontSize: 13, color: "#c9a96e", fontFamily: "'Playfair Display',serif", marginBottom: 6, marginTop: 6 }}>Globus Tipping Recommendations (editable)</div>
         <div style={{ fontSize: 12, color: "#506070", marginBottom: 10 }}>Guide & driver amounts are worked out automatically from the tour length. This text is the extra guidance guests see — edit it or leave the default. One line per point.</div>
         <textarea value={t.tips_text} onChange={(e) => setT({ ...t, tips_text: e.target.value })} placeholder={DEFAULT_TIPS_TEXT}
           style={{ width: "100%", background: "#0d1520", border: "1px solid #ffffff20", borderRadius: 10, padding: "12px", color: "#f0e6d3", fontSize: 14, resize: "vertical", minHeight: 100, outline: "none", fontFamily: "'Lato',sans-serif", lineHeight: 1.7, marginBottom: 20 }} />

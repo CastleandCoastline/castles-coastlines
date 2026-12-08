@@ -1,5 +1,6 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { createClient } from "@supabase/supabase-js";
 import { inject } from '@vercel/analytics';
 import { injectSpeedInsights } from '@vercel/speed-insights';
@@ -624,7 +625,7 @@ const SeatingEditor = ({ tour, onSave, onClose, saving }) => {
   };
 
   return (
-    <div style={{ position: "fixed", inset: 0, background: "#000000cc", zIndex: 1000, overflowY: "auto", padding: "20px 16px" }}>
+    <div style={{ position: "fixed", inset: 0, background: "#000000cc", zIndex: 1000, overflowY: "auto", padding: "20px 16px", paddingTop: "calc(env(safe-area-inset-top, 0px) + 20px)" }}>
       <div style={{ background: "#1a2332", borderRadius: 20, padding: 24, maxWidth: 480, margin: "0 auto", border: "1px solid #c9a96e30" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
           <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 20, color: "#f0e6d3" }}>Coach Seating Plan</div>
@@ -964,7 +965,7 @@ const UploadModal = ({ tourId, onUploaded, onClose }) => {
     setUploading(false);
   };
   return (
-    <div style={{ position: "fixed", inset: 0, background: "#000000cc", zIndex: 1000, overflowY: "auto", padding: "20px 16px" }}>
+    <div style={{ position: "fixed", inset: 0, background: "#000000cc", zIndex: 1000, overflowY: "auto", padding: "20px 16px", paddingTop: "calc(env(safe-area-inset-top, 0px) + 20px)" }}>
       <div style={{ background: "#1a2332", borderRadius: 20, padding: 24, maxWidth: 480, margin: "0 auto", border: "1px solid #c9a96e30" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
           <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 20, color: "#f0e6d3" }}>Add a Photo</div>
@@ -1135,7 +1136,7 @@ const ExcursionEditor = ({ excursion, tourId, onSave, onClose, saving }) => {
   );
 
   return (
-    <div style={{ position: "fixed", inset: 0, background: "#000000cc", zIndex: 1000, overflowY: "auto", padding: "20px 16px" }}>
+    <div style={{ position: "fixed", inset: 0, background: "#000000cc", zIndex: 1000, overflowY: "auto", padding: "20px 16px", paddingTop: "calc(env(safe-area-inset-top, 0px) + 20px)" }}>
       <div style={{ background: "#1a2332", borderRadius: 20, padding: 24, maxWidth: 480, margin: "0 auto", border: "1px solid #c9a96e30" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
           <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 20, color: "#f0e6d3" }}>{excursion?.id ? "Edit Excursion" : "New Excursion"}</div>
@@ -1186,7 +1187,7 @@ const ExcursionSummary = ({ excursion, bookings, onClose, onDeleteBooking }) => 
   const totalRevenue = totalPeople * excursion.price;
 
   return (
-    <div style={{ position: "fixed", inset: 0, background: "#000000cc", zIndex: 1000, overflowY: "auto", padding: "20px 16px" }}>
+    <div style={{ position: "fixed", inset: 0, background: "#000000cc", zIndex: 1000, overflowY: "auto", padding: "20px 16px", paddingTop: "calc(env(safe-area-inset-top, 0px) + 20px)" }}>
       <div style={{ background: "#1a2332", borderRadius: 20, padding: 24, maxWidth: 480, margin: "0 auto", border: "1px solid #c9a96e30" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
           <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 18, color: "#f0e6d3" }}>{excursion.title}</div>
@@ -1414,7 +1415,7 @@ const ExcursionDayInline = ({ tour, dayLocation, guestName, dayIdx }) => {
         );
       })}
 
-      {booking && (
+      {booking && createPortal(
         <div style={{ position: "fixed", inset: 0, background: "#000000cc", zIndex: 3000, display: "flex", alignItems: "flex-end" }}>
           <div style={{ background: "#1a2332", borderRadius: "20px 20px 0 0", padding: 24, paddingBottom: 60, width: "100%", maxWidth: 480, margin: "0 auto", border: "1px solid #c9a96e30", maxHeight: "88vh", overflowY: "auto" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
@@ -1453,7 +1454,7 @@ const ExcursionDayInline = ({ tour, dayLocation, guestName, dayIdx }) => {
             </button>
           </div>
         </div>
-      )}
+      , document.body)}
     </div>
   );
 };
@@ -1824,7 +1825,7 @@ const ExcursionsPage = ({ tour, guestName }) => {
       )}
 
       {/* Booking modal */}
-      {booking && (
+      {booking && createPortal(
         <div style={{ position: "fixed", inset: 0, background: "#000000cc", zIndex: 3000, display: "flex", alignItems: "flex-end", padding: "0" }}>
           <div style={{ background: "#1a2332", borderRadius: "20px 20px 0 0", padding: 24, paddingBottom: 60, width: "100%", maxWidth: 480, margin: "0 auto", border: "1px solid #c9a96e30", maxHeight: "88vh", overflowY: "auto" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
@@ -1871,7 +1872,7 @@ const ExcursionsPage = ({ tour, guestName }) => {
             </button>
           </div>
         </div>
-      )}
+      , document.body)}
     </div>
   );
 };
@@ -2579,9 +2580,9 @@ const NPSSurveyCard = ({ tour, guestName }) => {
       ) : (
         <>
           <div style={{ fontSize: 13, color: "#c9a96e", marginBottom: 8 }}>How likely are you to recommend Globus to a friend?</div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginBottom: 4 }}>
+          <div style={{ display: "flex", gap: 3, marginBottom: 4 }}>
             {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(nn => (
-              <button key={nn} onClick={() => setNps(nn)} style={{ width: 30, height: 34, borderRadius: 8, border: "1px solid " + (nps === nn ? "#c9a96e" : "#ffffff20"), background: nps === nn ? "#c9a96e" : "transparent", color: nps === nn ? "#1a1a2e" : "#8090a0", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>{nn}</button>
+              <button key={nn} onClick={() => setNps(nn)} style={{ flex: "1 1 0", minWidth: 0, height: 34, padding: 0, borderRadius: 6, border: "1px solid " + (nps === nn ? "#c9a96e" : "#ffffff20"), background: nps === nn ? "#c9a96e" : "transparent", color: nps === nn ? "#1a1a2e" : "#8090a0", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>{nn}</button>
             ))}
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: "#506070", marginBottom: 16 }}><span>Not likely</span><span>Very likely</span></div>
@@ -2786,7 +2787,7 @@ const GuestView = ({ tour, onLogout, isGuide, startPage, isOffline, guestName })
           </div>
         </div>
       </div>
-      <div style={{ flex: 1, overflowY: "auto", WebkitOverflowScrolling: "touch" }}>
+      <div style={{ flex: 1, overflowY: "auto", WebkitOverflowScrolling: "touch", position: "relative", zIndex: 2 }}>
         {activePage === "itinerary" && (
           <>
             {tourIsComplete && <PostTourCard tour={tour} guestName={guestName} />}
@@ -2882,7 +2883,7 @@ const EditDayModal = ({ day, onSave, onClose, saving }) => {
   const updAttrMulti = (i, updates) => { const a = [...d.attractions]; a[i] = { ...a[i], ...updates }; setD({ ...d, attractions: a }); };
   const inp = (val, fn, ph, type = "text") => (<input value={val} onChange={(e) => fn(e.target.value)} placeholder={ph} type={type} style={{ background: "#0d1520", border: "1px solid #ffffff20", borderRadius: 8, padding: "8px 10px", color: "#f0e6d3", fontSize: 13, width: "100%", outline: "none" }} />);
   return (
-    <div style={{ position: "fixed", inset: 0, background: "#000000cc", zIndex: 1000, overflowY: "auto", padding: "20px 16px" }}>
+    <div style={{ position: "fixed", inset: 0, background: "#000000cc", zIndex: 1000, overflowY: "auto", padding: "20px 16px", paddingTop: "calc(env(safe-area-inset-top, 0px) + 20px)" }}>
       <div style={{ background: "#1a2332", borderRadius: 20, padding: 24, maxWidth: 480, margin: "0 auto", border: "1px solid #c9a96e30" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
           <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 20, color: "#f0e6d3" }}>Edit Day {d.day}</div>
@@ -2986,7 +2987,7 @@ const TourSettingsModal = ({ tour, onSave, onClose, saving }) => {
   const [t, setT] = useState({ notes: tour.notes || "", guide_name: tour.guide_name || "", guide_phone: tour.guide_phone || "", guide_email: tour.guide_email || "", start_date: tour.start_date || "", tips_text: tour.tips_text || DEFAULT_TIPS_TEXT });
   const inp = (label, val, fn, ph, type = "text") => (<div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 14 }}><label style={{ fontSize: 11, color: "#c9a96e", letterSpacing: 1, textTransform: "uppercase" }}>{label}</label><input value={val} onChange={(e) => fn(e.target.value)} placeholder={ph} type={type} style={{ background: "#0d1520", border: "1px solid #ffffff20", borderRadius: 8, padding: "10px 12px", color: "#f0e6d3", fontSize: 14, width: "100%", outline: "none" }} /></div>);
   return (
-    <div style={{ position: "fixed", inset: 0, background: "#000000cc", zIndex: 1000, overflowY: "auto", padding: "20px 16px" }}>
+    <div style={{ position: "fixed", inset: 0, background: "#000000cc", zIndex: 1000, overflowY: "auto", padding: "20px 16px", paddingTop: "calc(env(safe-area-inset-top, 0px) + 20px)" }}>
       <div style={{ background: "#1a2332", borderRadius: 20, padding: 24, maxWidth: 480, margin: "0 auto", border: "1px solid #c9a96e30" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
           <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 20, color: "#f0e6d3" }}>Notes & Contact</div>
@@ -3146,7 +3147,7 @@ const ExcursionManager = ({ tour, onClose, onRefresh, showStatus }) => {
   };
 
   return (
-    <div style={{ position: "fixed", inset: 0, background: "#000000cc", zIndex: 1000, overflowY: "auto", padding: "20px 16px" }}>
+    <div style={{ position: "fixed", inset: 0, background: "#000000cc", zIndex: 1000, overflowY: "auto", padding: "20px 16px", paddingTop: "calc(env(safe-area-inset-top, 0px) + 20px)" }}>
       <div style={{ background: "#1a2332", borderRadius: 20, padding: 24, maxWidth: 480, margin: "0 auto", border: "1px solid #c9a96e30" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
           <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 20, color: "#f0e6d3" }}>Manage Excursions</div>
@@ -3270,7 +3271,7 @@ const LeadsPage = ({ onClose }) => {
   const fmt = (d) => { if (!d) return ""; try { return new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); } catch (e) { return ""; } };
 
   return (
-    <div style={{ position: "fixed", inset: 0, background: "#0d1520", zIndex: 1000, overflowY: "auto" }}>
+    <div style={{ position: "fixed", inset: 0, background: "#0d1520", zIndex: 1000, overflowY: "auto", paddingTop: "env(safe-area-inset-top, 0px)" }}>
       <div style={{ maxWidth: 760, margin: "0 auto", padding: "24px 16px 60px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
           <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 22, color: "#f0e6d3" }}>Leads</div>
@@ -3349,7 +3350,7 @@ const TourReviewsPage = ({ tour, onClose }) => {
   const list = Object.values(groups).sort((a, b) => a.title.localeCompare(b.title));
 
   return (
-    <div style={{ position: "fixed", inset: 0, background: "#0d1520", zIndex: 1000, overflowY: "auto" }}>
+    <div style={{ position: "fixed", inset: 0, background: "#0d1520", zIndex: 1000, overflowY: "auto", paddingTop: "env(safe-area-inset-top, 0px)" }}>
       <div style={{ maxWidth: 760, margin: "0 auto", padding: "24px 16px 60px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
           <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 22, color: "#f0e6d3" }}>Reviews</div>
@@ -3686,7 +3687,7 @@ const StatsPage = ({ tours, onClose }) => {
   );
 
   return (
-    <div style={{ position: "fixed", inset: 0, background: "#0d1520", zIndex: 1000, overflowY: "auto" }}>
+    <div style={{ position: "fixed", inset: 0, background: "#0d1520", zIndex: 1000, overflowY: "auto", paddingTop: "env(safe-area-inset-top, 0px)" }}>
       <div style={{ maxWidth: 900, margin: "0 auto", padding: "24px 16px 60px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
           <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 22, color: "#f0e6d3" }}>Booking Statistics</div>
@@ -3809,7 +3810,7 @@ const ExcursionLibrary = ({ onClose, showStatus }) => {
   const handleDelete = async (id) => { if(!window.confirm("Delete this from your library? (Tours already using it are unaffected.)")) return; try { await deleteMasterExcursion(id); fetchItems(); showStatus("✓ Deleted"); } catch(e){ showStatus("❌ Failed"); } };
 
   return (
-    <div style={{ position: "fixed", inset: 0, background: "#0d1520", zIndex: 2000, overflowY: "auto" }}>
+    <div style={{ position: "fixed", inset: 0, background: "#0d1520", zIndex: 2000, overflowY: "auto", paddingTop: "env(safe-area-inset-top, 0px)" }}>
       <div style={{ maxWidth: 700, margin: "0 auto", padding: 20 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
           <div style={{ fontFamily: "'Playfair Display',serif", fontSize: 24, fontWeight: 700, color: "#f0e6d3" }}>Excursion Library</div>
@@ -3977,8 +3978,8 @@ const GuideDashboard = ({ tours, onLogout, onRefresh, onViewTour }) => {
 
   return (
     <div style={{ minHeight: "100vh", background: "#0d1520", fontFamily: "'Lato',sans-serif", color: "#f0e6d3" }}>
-      {statusMsg && <div style={{ position: "fixed", top: 16, left: "50%", transform: "translateX(-50%)", background: "#1a2332", border: "1px solid #c9a96e40", borderRadius: 10, padding: "8px 20px", color: "#c9a96e", fontSize: 13, fontWeight: 600, zIndex: 2000, boxShadow: "0 4px 20px rgba(0,0,0,0.4)" }}>{statusMsg}</div>}
-      <div style={{ background: "linear-gradient(135deg,#1a2332 0%,#0d1520 100%)", padding: "28px 24px 20px", borderBottom: "1px solid #c9a96e30" }}>
+      {statusMsg && <div style={{ position: "fixed", top: "calc(env(safe-area-inset-top, 0px) + 12px)", left: "50%", transform: "translateX(-50%)", background: "#1a2332", border: "1px solid #c9a96e40", borderRadius: 10, padding: "8px 20px", color: "#c9a96e", fontSize: 13, fontWeight: 600, zIndex: 2000, boxShadow: "0 4px 20px rgba(0,0,0,0.4)" }}>{statusMsg}</div>}
+      <div style={{ background: "linear-gradient(135deg,#1a2332 0%,#0d1520 100%)", padding: "28px 24px 20px", paddingTop: "calc(env(safe-area-inset-top, 0px) + 20px)", borderBottom: "1px solid #c9a96e30" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
           <div><div style={{ fontSize: 11, letterSpacing: 3, color: "#c9a96e", textTransform: "uppercase", marginBottom: 6 }}>Guide Dashboard</div><div style={{ fontFamily: "'Playfair Display',serif", fontSize: 26, fontWeight: 700 }}>Castle & Coastline</div></div>
           <div style={{ display: "flex", gap: 8 }}>

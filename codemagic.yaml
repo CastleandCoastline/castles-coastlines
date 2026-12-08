@@ -35,18 +35,18 @@ workflows:
         script: |
           IPA=$(find $CM_BUILD_DIR/build/ios/ipa -name '*.ipa' | head -1)
           echo "Uploading $IPA"
-          echo "== Attempt 1: legacy altool + Apple ID =="
-          if APP_STORE_CONNECT_ALTOOL_ADDITIONAL_ARGUMENTS="--use-old-altool" app-store-connect publish --path "$IPA" --apple-id 6775566097 --testflight; then
-            echo "Upload succeeded on attempt 1"
-          else
-            echo "== Attempt 2: Apple ID passed straight to altool + legacy altool =="
-            if APP_STORE_CONNECT_ALTOOL_ADDITIONAL_ARGUMENTS="--apple-id 6775566097 --use-old-altool" app-store-connect publish --path "$IPA" --testflight; then
-              echo "Upload succeeded on attempt 2"
-            else
-              echo "== Attempt 3: Apple ID passed straight to altool =="
-              APP_STORE_CONNECT_ALTOOL_ADDITIONAL_ARGUMENTS="--apple-id 6775566097" app-store-connect publish --path "$IPA" --testflight
-            fi
+          if APP_STORE_CONNECT_ALTOOL_ADDITIONAL_ARGUMENTS="--use-old-altool" app-store-connect publish --path "$IPA" --apple-id 6775566097 --testflight > /tmp/publish1.log 2>&1; then
+            cat /tmp/publish1.log; echo "Upload succeeded"; exit 0
           fi
+          cat /tmp/publish1.log
+          if grep -q "Redundant Binary Upload" /tmp/publish1.log; then echo "Build already uploaded - treating as success"; exit 0; fi
+          echo "== Retry: Apple ID passed straight to altool =="
+          if APP_STORE_CONNECT_ALTOOL_ADDITIONAL_ARGUMENTS="--apple-id 6775566097" app-store-connect publish --path "$IPA" --testflight > /tmp/publish2.log 2>&1; then
+            cat /tmp/publish2.log; echo "Upload succeeded"; exit 0
+          fi
+          cat /tmp/publish2.log
+          if grep -q "Redundant Binary Upload" /tmp/publish2.log; then echo "Build already uploaded - treating as success"; exit 0; fi
+          exit 1
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
